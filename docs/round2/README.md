@@ -47,3 +47,26 @@ For each configuration the period score is median annual log growth minus one qu
 ## Additional diagnostic plan
 
 Compare the risk finalist with constant 70% exposure, including identical signals without risk scaling. Test three-asset and expanded ETF allocations continuously, with a separate 2020–25 segment. Check fixed-weight, volatility-sensitive and trend controls. Add conservative order handling using prior volume, a price collar and delayed retries. These follow-ups are exploratory.
+
+## Checkpoint 3 · Exposure, order feasibility and concentration
+
+The fixed 70% control buys the same five positive leaders as the risk finalist and reserves 30% cash. It replaces dynamic volatility scaling. Both use a 189-session lookback, skip 21, retain incumbents through rank ten and rebalance every ten sessions. Names outside the top five can remain while held. This comparison emerged after the grid. It has no independent test.
+
+| Rule | Mean exposure | Base growth | Drawdown | One attempt, 2% | Three attempts, 2% | Three attempts, 5% |
+|---|---:|---:|---:|---:|---:|---:|
+| Volatility target | 69.2% | 15.84% | −39.4% | 13.3% | 12.6% | 13.4% |
+| Fixed 70% | 68.7% | 19.34% | −42.5% | 16.4% | 16.6% | 17.3% |
+| No reserve | 98.1% | 26.74% | −55.8% | 22.4% | 20.9% | 22.3% |
+| Original momentum | 99.2% | 17.18% | −59.2% | 10.6% | 12.7% | 13.2% |
+
+[Order tests](orders.csv) cap submitted size at 0.1% of trailing 20-session average daily dollars divided by the decision close. Buys share prior cash pro rata at the maximum acceptable price without counting that opening's sale proceeds. A simulated fill including 25 bp has to be within the adverse-side distance from the decision close. Apply $2 fees and the previous miss and partial-fill shocks. The broker can still resize orders for cash or position constraints. Reattempt the unfilled balance at up to two more opens, keeping the initial limit and volume cap. The table shows median growth across five paths. This is a stress proxy, without intraday fills, queue position or a guaranteed terminal exit.
+
+No single omitted ticker erased the no-reserve result. The [242 exclusion tests](exclusions.csv) remove a name wherever present without replacing it. Removing PLTR cut growth most, to 24.0%. Removing NVDA left 24.1%. The larger concern is time dependence. From 2001 through 2006 the same no-reserve rule returned only 5.5% annualized versus 5.2% for equal weight. The fixed 70% version returned 4.6%. The [alternative baskets](alternative.csv) include shifted starts and a share-volume ranking. Treat volume rankings with particular caution because split normalization can reshuffle historical share counts even when dollar turnover is similar.
+
+## Checkpoint 4 · Defensive funds
+
+The [328 continuous replays](allocation.csv) cover four ETF baskets, multiple schedules, sensitivity to start offsets and paired fill shocks. The research copy adds 5,764 Yahoo sessions each for IEF, TIP and SHY. All base periods run from January 2007 through December 2025 without annual account resets.
+
+For SPY, TLT and GLD, allocate one third of each equal-weight sleeve for each positive 63-, 126- and 252-session return. The unallocated fraction goes to SHY. With 21-session rebalancing, growth was 6.99% and drawdown was 11.88%, versus 8.77% and 22.92% for simple equal weighting. Median combined growth was 6.1%. Moving the schedule by 7 or 14 sessions produced 6.7% and 6.8%. SHY is a traded bond fund and can lose money. Equal risk contribution using covariance shrunk 25% toward its diagonal offered little beyond inverse volatility for the same core basket. Expanding the asset list did not consistently improve growth.
+
+Next checks — carry holdings and real account size across January resets, remove the most influential names jointly as a deliberately adverse diagnostic and test a trend-based exposure brake. Treat these as follow-up experiments only.
