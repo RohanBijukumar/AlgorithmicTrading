@@ -40,6 +40,7 @@ Yahoo Chart is the specific daily OHLCV provider. Its public endpoints are not a
 
 - Universe membership is database-backed. A diversified seed includes equities and equity, bond, gold, and international ETFs.
 - Adding a symbol does not download data. Deactivation retains its history.
+- @liquidN ranks the mean of daily close times volume. @volumeN ranks mean share volume. Use the same 30 observed Yahoo sessions strictly before the start, with complete coverage and positive total volume. Break ties by ticker ascending. Exclude ETFs and respect listing dates. Fix membership throughout the test and report coverage.
 - For backtests, @universe follows tracked listings overlapping the requested window. @topN fixes N eligible companies by USD cap at the start using the latest snapshot on or before that date within seven calendar days. Exclude known ETFs and duplicate classes. Reject missing or insufficient snapshots and unpriced members. Respect listing dates and settle recorded exits without adding replacements. For market sync, rank the active universe using current Nasdaq caps cached for 24 hours.
 - Bundle a broad membership seed of roughly 1,500 companies. Market expansion adds ranked members without deleting existing symbols or reactivating removals; membership and cap snapshots are separate from price downloads. Preserve the user's BK/PARA exclusions. Display cap values and retrieval dates; do not invent a provider as-of date when unavailable.
 - Date range and finite positive OHLC, consistent high/low, and nonnegative volume are validated.

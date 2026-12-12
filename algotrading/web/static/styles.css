@@ -309,8 +309,9 @@ input:not([type="checkbox"]),select { border-color:color-mix(in srgb,var(--line)
   .lab-results .metric-row { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
 
-.symbol-options { display:flex; flex-wrap:wrap; gap:6px; margin:9px 0; }
-.symbol-options button { background:var(--surface-2); border:1px solid transparent; color:var(--ink); border-radius:6px; padding:5px 9px; font-size:12px; }
+.symbol-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; margin:9px 0; }
+.symbol-options button span { display:block; font-size:11px; font-weight:400; margin-top:3px; color:var(--muted); }
+.symbol-options button { display:block; text-align:left; white-space:normal; font-weight:650; background:var(--surface-2); border:1px solid transparent; color:var(--ink); border-radius:6px; padding:9px 10px; font-size:12px; }
 .symbol-options button:hover,.symbol-options button[aria-pressed="true"] { background:var(--selection); border-color:var(--accent); color:var(--accent); }
 .symbol-picker .hint { margin:8px 0; }
 .symbol-picker details { padding-top:8px; margin-top:10px; }

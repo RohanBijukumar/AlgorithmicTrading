@@ -120,10 +120,20 @@ In **Strategy Lab → Symbols**, enter tickers separated by spaces or choose one
 | Selection | At the start | During the backtest |
 | --- | --- | --- |
 | `@top100` | Rank eligible companies by USD market cap using the latest snapshot on or before the start, at most seven calendar days earlier. | Keep the same basket. Later IPOs and changes in rank never replace an exit. |
+| `@liquid100` | Rank tracked stocks by average daily dollar volume over the previous 30 sessions. | Keep the starting basket fixed. |
+| `@volume100` | Rank tracked stocks by average daily shares traded over the same 30 sessions. | Keep the starting basket fixed. |
 | `@universe` | Include active symbols and recorded listings that overlap the test window. | New listings become eligible when priced, subject to the strategy’s warm-up and rebalance rules. |
 | `AAPL MSFT` | Use the specified tracked tickers. | Respect recorded listing and exit dates. |
 
-`@top25`, `@top50`, `@top100` and `@top500` are shortcuts. Type any positive integer after `@top`. Known ETFs and duplicate share classes are excluded. A missing ranking, too few companies or a member with no prices in the window blocks the run. The separate `market sync` command ranks today's active symbols for downloading prices.
+Replace 100 with any positive whole number, such as `@top25`, `@liquid50` or `@volume200`. Strategy presets without a specific basket default to `@liquid100`. Known ETFs are excluded from stock rankings. Market-cap rankings also exclude known duplicate share classes. A missing ranking, too few eligible stocks or a ranked member with no prices during the test blocks the run.
+
+#### How trading activity is measured
+
+Strategy Lab checks Yahoo history automatically. For each of the last 30 observed sessions **strictly before** the start date, `@liquidN` multiplies that day's closing price by its share volume, then averages the 30 products. `@volumeN` averages just the share counts. Alphabetical ticker order breaks ties.
+
+The simulator looks back up to 60 calendar days and requires the final session to fall within seven days of the start. Only tracked stocks with all 30 observations and positive total volume qualify. Check the qualifying count before running. Missing histories and delisted stocks can bias either ranking.
+
+The CLI ranks cached Yahoo data. For example, with pre-start history available, run `python3 -m algotrading backtest run momentum --symbols @liquid100 --from 2025-01-01 --to 2025-12-31`. The separate `market sync` command uses the same pre-start activity window for these selectors and current active-company rankings for `@topN`.
 
 #### Historical rankings and exits
 

@@ -117,16 +117,15 @@
               <div class="full-width symbol-picker">
                 <label>Symbols<input id="lab-symbols" name="symbols" value="SPY" required aria-describedby="symbol-help selection-info" autocomplete="off" spellcheck="false"></label>
                 <div class="symbol-options" role="group" aria-label="Symbol shortcuts">
-                  <button type="button" data-selector="@universe">@universe</button>
-                  <button type="button" data-selector="@top25">@top25</button>
-                  <button type="button" data-selector="@top50">@top50</button>
-                  <button type="button" data-selector="@top100">@top100</button>
-                  <button type="button" data-selector="@top500">@top500</button>
+                  <button type="button" data-selector="@top100">@top100<span>Market cap</span></button>
+                  <button type="button" data-selector="@liquid100">@liquid100<span>Avg. dollars traded</span></button>
+                  <button type="button" data-selector="@volume100">@volume100<span>Avg. shares traded</span></button>
+                  <button type="button" data-selector="@universe">@universe<span>All eligible listings</span></button>
                 </div>
-                <p class="hint" id="symbol-help">Enter tickers separated by spaces or one keyword. @universe follows listings. @topN fixes the N largest companies by USD market cap at the start. Use any positive whole number.</p>
+                <p class="hint" id="symbol-help">Enter tickers separated by spaces or choose one keyword. Replace 100 with any positive whole number. Ranked baskets stay fixed at the start. Both averages use the previous 30 trading sessions.</p>
                 <p id="selection-info" role="status" hidden></p>
                 <details id="ranking-tools">
-                  <summary>Historical rankings</summary>
+                  <summary>Historical rankings · market cap</summary>
                   <p class="hint">We use the latest ranking on or before your start date, up to 7 days earlier. Later IPOs never replace an exit in a fixed basket.</p>
                   <label>Available snapshots<select id="ranking-dates"><option value="">Choose a start date</option></select></label>
                   <p class="hint">Choosing a snapshot sets From. Import a JSON file with a source, dated USD market caps and optional listing dates. Imports replace matching snapshots and listing records. See README.md for the format.</p>
@@ -223,7 +222,7 @@
     </main>
   </div>
   <dialog id="help-dialog"><div class="panel-head"><h2>Research reference</h2><button class="icon-button" id="help-close" title="Close reference" aria-label="Close reference"><i data-lucide="x"></i></button></div>
-    <dl><dt>Return</dt><dd>Change from starting capital, after trading costs. Green is positive; red is negative.</dd><dt>Drawdown</dt><dd>Decline from the highest portfolio value reached so far.</dd><dt>Sharpe / Sortino</dt><dd>Return relative to total / downside volatility. Undefined ratios show a dash.</dd><dt>Execution</dt><dd>Backtest signals use the close; orders fill at the next session's adjusted open. Manual trades use an exact-session adjusted close.</dd><dt>Data basis</dt><dd>USD, adjusted-price simulation. Shares are normalized units; dividends and splits are not separate ledger events.</dd><dt>Universe</dt><dd>@universe includes tracked listings during the window. @topN fixes the top N by USD market cap using a snapshot on or up to seven days before the start. No later replacements.</dd><dt>Research limits</dt><dd>Incomplete historical coverage can bias results. Known exits settle at the recorded amount. Other missing held prices carry forward and are flagged. Neural and discovery strategies are experimental.</dd><dt>CLI</dt><dd>The web workspace and python3 -m algotrading share the same local database. See README.md for setup and help.md for command reference.</dd></dl>
+    <dl><dt>Return</dt><dd>Change from starting capital, after trading costs. Green is positive; red is negative.</dd><dt>Drawdown</dt><dd>Decline from the highest portfolio value reached so far.</dd><dt>Sharpe / Sortino</dt><dd>Return relative to total / downside volatility. Undefined ratios show a dash.</dd><dt>Execution</dt><dd>Backtest signals use the close; orders fill at the next session's adjusted open. Manual trades use an exact-session adjusted close.</dd><dt>Data basis</dt><dd>USD, adjusted-price simulation. Shares are normalized units; dividends and splits are not separate ledger events.</dd><dt>Universe</dt><dd>@universe includes tracked listings during the window. @topN fixes the top N by USD market cap using a snapshot on or up to seven days before the start. For @liquidN and @volumeN, rank stocks by average daily dollars or shares traded over the 30 sessions before the start. No later replacements.</dd><dt>Research limits</dt><dd>Incomplete historical coverage can bias results. Known exits settle at the recorded amount. Other missing held prices carry forward and are flagged. Neural and discovery strategies are experimental.</dd><dt>CLI</dt><dd>The web workspace and python3 -m algotrading share the same local database. See README.md for setup and help.md for command reference.</dd></dl>
   </dialog>
   <dialog id="confirm-dialog"><h2 id="confirm-title">Confirm deletion</h2><p id="confirm-message"></p><div class="form-actions"><button id="confirm-no" class="secondary-button">Cancel</button><button id="confirm-yes" class="danger-button">Delete</button></div></dialog>
   <div id="toast" role="status"></div><div class="chart-tooltip" id="chart-tooltip-layer" hidden></div>

@@ -386,7 +386,7 @@ async function refreshPrices() {
 
 // Serialize automatic checks per tab. The server also enforces one sync per workspace.
 let updates = Promise.resolve();
-function ensurePrices(symbols, from, to, historical = false) {
+function ensurePrices(symbols, from, to, historical = false, onBatch) {
   const task = updates.then(async () => {
     let remaining = 0, changed = false, failures = 0;
     const requested = symbols ? [...new Set(symbols)] : [];
@@ -400,6 +400,7 @@ function ensurePrices(symbols, from, to, historical = false) {
     }
     try {
       do {
+        if (onBatch && !onBatch(requested.length)) return false;
         const body = symbols ? {symbols: requested.splice(0, 100), from, to, historical} : {};
         let reply = await post("/api/market/update", body);
         while (reply.wait_for) {
@@ -963,11 +964,15 @@ function describeSelection() {
       info.classList.add("negative");
       info.textContent = "No ranking within 7 days on or before " + (start || "the start date") + ". Choose a snapshot or import one below.";
     }
+  } else if (/^@(liquid|volume)[1-9][0-9]*$/.test(value)) {
+    const metric = value.startsWith("@liquid") ? "dollars traded (close × volume)" : "shares traded";
+    info.textContent = "Highest average daily " + metric + " over 30 sessions before " +
+      (start || "the start date") + ". Only stocks with all 30 sessions qualify. No replacements.";
   } else if (value === "@universe") {
     info.textContent = "New listings become eligible once priced. Confirmed exits settle on their exit date.";
   } else if (!info.hidden) {
     info.classList.add("negative");
-    info.textContent = "Use one keyword by itself, such as @universe or @top100.";
+    info.textContent = "Use @topN, @liquidN, @volumeN or @universe by itself.";
   }
 }
 
@@ -990,7 +995,7 @@ function setStrategy(id, useBasket = false, overrides = null) {
     control.disabled = !shown;
     control.value = defaults[key] ?? (key === "agent_online_research" ? "0" : "");
   });
-  if (useBasket) form.elements.symbols.value = defaults.symbols || "@universe";
+  if (useBasket) form.elements.symbols.value = defaults.symbols || "@liquid100";
   if (overrides)
     for (const [key, value] of Object.entries(overrides)) {
       if (form.elements[key]) form.elements[key].value = Array.isArray(value) ? value.join(" ") : value;
@@ -1008,8 +1013,42 @@ function backtestPayload() {
     symbols: parseSymbols(raw.symbols)
   };
 }
+async function prepareActivity(payload) {
+  const status = $("#preflight-result");
+  if (!payload.from || !payload.to || payload.from >= payload.to || payload.from > today())
+    throw new Error("Choose a valid historical start date before the end date.");
+  const first = new Date(payload.from + "T00:00:00Z");
+  first.setUTCDate(first.getUTCDate() - 60);
+  const last = new Date(payload.from + "T00:00:00Z");
+  last.setUTCDate(last.getUTCDate() - 1);
+  const unchanged = () => JSON.stringify(payload) === JSON.stringify(backtestPayload());
+  const check = async (symbols, from, to, onBatch) => {
+    const outcome = await ensurePrices(symbols, from, to, true, onBatch);
+    if (!unchanged()) throw new Error("Settings changed. Check data again before running.");
+    if (outcome === false) throw new Error("Ranking update interrupted. Check the Market activity log.");
+  };
+  status.textContent = "Checking the trading calendar before the start date…";
+  await check(["SPY"], first.toISOString().slice(0, 10), last.toISOString().slice(0, 10));
+  const plan = await api("/api/market/activity-history?from=" + encodeURIComponent(payload.from));
+  if (plan.symbols.length) await check(plan.symbols, plan.from, plan.to, remaining => {
+    status.textContent = "Checking Yahoo history for the starting basket · " + remaining + " stocks remaining";
+    return unchanged();
+  });
+}
+
 async function checkData() {
+  try {
+    return await checkSelection();
+  } catch (error) {
+    $("#preflight-result").textContent = error.message;
+    throw error;
+  }
+}
+
+async function checkSelection() {
   const payload = backtestPayload();
+  if (payload.symbols.length === 1 && /^@(LIQUID|VOLUME)[1-9][0-9]*$/.test(payload.symbols[0]))
+    await prepareActivity(payload);
   let result = await post("/api/backtests/preflight", payload);
   const from = new Date(payload.from + "T12:00:00Z");
   const lookback = result.parameters.lookback_days || result.parameters.long_window || 0;
@@ -1033,6 +1072,14 @@ async function checkData() {
     preview.innerHTML = '<summary>' + esc(result.ranking.selector) + ' · ' + esc(result.ranking.as_of) + ' · View starting basket</summary>';
     preview.append(document.createTextNode(result.requested_symbols.join(", ")));
     $("#preflight-result").prepend(preview);
+    const rank = result.ranking;
+    if (rank.metric) {
+      const note = document.createElement("p");
+      note.className = "hint";
+      note.textContent = "Average " + rank.metric + " · " + rank.from + " to " + rank.as_of +
+        " · " + rank.eligible + " of " + rank.candidates + " tracked stocks qualified. Missing histories and delistings may bias results.";
+      preview.after(note);
+    }
   }
   if (!result.ready && result.symbols.length && !(result.ranking && result.missing_symbols.length)) $("#preflight-result").innerHTML += '<p class="notice error">Choose at least two trading sessions for next-open execution.</p>';
   if (result.warmup_missing.length) $("#preflight-result").innerHTML += '<p class="notice">' + result.warmup_missing.length + ' symbols need more pre-start history to trade immediately.</p>';
