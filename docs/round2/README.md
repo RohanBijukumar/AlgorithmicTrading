@@ -23,3 +23,27 @@ Each seed (7, 19, 42, 71, 113) trains an independent single-output tanh network.
 | Shuffled training labels | 7.05% | −68.68% | −0.0054 | 17.22% |
 
 True targets beat shuffled targets on compound growth in 32 of 40 matched pairs but only 17 of 40 on rank correlation. These are correlated comparisons. The pooled ranker lost to the shuffled control during the later audit. Its turnover was about 17 times equity annually. Keep the production registry unchanged. [All fits](training.csv) · [Portfolios and rank accuracy](networks.csv)
+
+## Checkpoint 2 · Stock grid
+
+The [600 configurations](grid.csv) cross five lookbacks (63, 105, 126, 189, 252 sessions), four position counts (5, 10, 15, 20), three cadences (10, 21, 42 sessions), and ten policies. Plain ranks trailing returns. Skip omits the newest 21 sessions. Buffer retains incumbents up to five ranks beyond the entry cutoff. Both applies both changes. Six risk policies use both changes, require positive scores, leave empty slots in cash and scale down for volatility above 10%, 15% or 20%, measured over 21 or 63 sessions. All rank 100 tracked stocks by pre-January dollar volume, then hold the list fixed for a year.
+
+For each configuration the period score is median annual log growth minus one quarter of absolute drawdown. Take the weaker of the initial and validation scores and then the median over the configuration and its one-step neighbors on the three numerical axes. Pick one winner per family, combining the six risk settings into a single family. The [selection scores](selection.csv) and [five finalists](frozen.json) were committed before the grid's final six years ran. Prior work already inspected these years. They cannot serve as a fresh holdout.
+
+| Policy · lookback / slots / interval | 19-year growth | Drawdown | Cost | Combined | 2020–25 growth |
+|---|---:|---:|---:|---:|---:|
+| Equal weight | 10.2% | −57.0% | 8.7% | 8.8% | 13.5% |
+| Original momentum · 126 / 10 / 21 | 17.2% | −59.2% | 14.6% | 13.8% | 26.9% |
+| Plain · 105 / 5 / 10 | 20.0% | −62.5% | 15.4% | 17.2% | 32.6% |
+| Skip · 105 / 5 / 10 | 20.6% | −58.7% | 15.4% | 15.2% | 26.5% |
+| Buffer · 63 / 5 / 10 | 17.6% | −51.4% | 13.9% | 14.7% | 18.8% |
+| Both · 63 / 5 / 10 | 13.9% | −67.2% | 9.1% | 7.9% | 14.8% |
+| Risk 20%, 63 sessions · 189 / 5 / 10 | 15.8% | −39.4% | 14.0% | 12.7% | 22.6% |
+
+[Execution settings](../robustness/README.md) match round one, with $100,000 restarted annually, 5 bp and $1 base fills, 25 bp and $2 higher costs. Combined adds one extra session of delay plus missed and incomplete fills, reporting the median of five paths. These are hypothetical, with no taxes or interest. [Every finalist and path](finalists.csv) · [Annual returns](yearly.csv)
+
+347 of 600 variants beat equal weight on later growth. Only 81 beat default momentum. Across all 19 years a paired whole-year maximum standardized error bootstrap (20,000 draws, seed 113) left every simultaneous 95% lower bound below zero versus equal weight. The highest full-period growth in the grid was 27.8%. Selecting that outcome retrospectively would reward the search itself. Results remain subject to biased stock coverage, overlapping bets, few independent market cycles and repeated inspection.
+
+## Additional diagnostic plan
+
+Compare the risk finalist with constant 70% exposure, including identical signals without risk scaling. Test three-asset and expanded ETF allocations continuously, with a separate 2020–25 segment. Check fixed-weight, volatility-sensitive and trend controls. Add conservative order handling using prior volume, a price collar and delayed retries. These follow-ups are exploratory.
