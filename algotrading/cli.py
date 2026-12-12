@@ -293,7 +293,9 @@ def _handle_market_sync(
     args, market: MarketService, portfolios: PortfolioService, backtests: BacktestService
 ) -> None:
     market.initialize()
-    symbols = market.list_symbols() if args.all else backtests._resolve_symbols(args.symbols)
+    symbols = (
+        market.list_symbols() if args.all else backtests.sync_symbols(args.symbols, args.start)
+    )
     results = market.sync(
         symbols,
         args.start,

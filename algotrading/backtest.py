@@ -819,7 +819,20 @@ class BacktestService:
                     (str(end), str(start)),
                 ).fetchall()
             return [r[0] for r in rows], None
+        return self._selection_with_activity(symbols, start)
+
+    def _selection_with_activity(self, symbols, start):
+        normalized = [normalize_symbol(symbol) for symbol in symbols]
+        if len(normalized) == 1 and (
+            match := re.fullmatch(r"@(LIQUID|VOLUME)([0-9]+)", normalized[0])
+        ):
+            from .activity import rank_activity
+
+            return rank_activity(self.db, start, match[1].lower(), int(match[2]))
         return self._resolve_symbols(symbols), None
+
+    def sync_symbols(self, symbols, start):
+        return self._selection_with_activity(symbols, start)[0]
 
     def _resolve_symbols(self, symbols: list[str]) -> list[str]:
         normalized = [normalize_symbol(symbol) for symbol in symbols]
@@ -830,7 +843,9 @@ class BacktestService:
 
             return [r["symbol"] for r in MarketCapService(self.db).ranked(int(normalized[0][4:]))]
         if any(symbol in UNIVERSE_KEYWORDS or symbol.startswith("@") for symbol in normalized):
-            raise ValueError("use @universe or @topN by itself, with N a positive integer")
+            raise ValueError(
+                "use @universe, @topN, @liquidN or @volumeN by itself, with N a positive integer"
+            )
         return list(dict.fromkeys(self.db.require_symbol(symbol) for symbol in normalized))
 
 

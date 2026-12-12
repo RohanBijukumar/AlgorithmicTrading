@@ -175,7 +175,7 @@ def validate_work(path, body, handler):
             raise ValueError("Too many or invalid symbols")
         if path == "/api/market/sync":
             symbols = handler.market.list_symbols() if body.get("all") else supplied
-            if len(handler.backtests._resolve_symbols(symbols)) > 100:
+            if len(handler.backtests.sync_symbols(symbols, start)) > 100:
                 raise Rejected(422, "Hosted sync is limited to 100 symbols per request")
         else:
             selected, _ = handler.backtests.resolve_selection(supplied, start, end)

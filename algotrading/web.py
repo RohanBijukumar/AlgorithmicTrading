@@ -107,6 +107,10 @@ class AppHandler(BaseHTTPRequestHandler):
             self._json({"symbols": [_row(row) for row in rows]})
         elif path == "/api/market/coverage":
             self._json({"symbols": self.database.coverage_report()})
+        elif path == "/api/market/activity-history":
+            from .activity import activity_downloads
+
+            self._json(activity_downloads(self.database, _date(_one(query, "from"))))
         elif path == "/api/market/caps/history":
             from .market_caps import MarketCapService
 
@@ -248,7 +252,7 @@ class AppHandler(BaseHTTPRequestHandler):
                 raise ValueError("select symbols to sync")
             if _date(body["from"]) > _date(body["to"]):
                 raise ValueError("start date must be on or before end date")
-            symbols = self.backtests._resolve_symbols(symbols)
+            symbols = self.backtests.sync_symbols(symbols, _date(body["from"]))
             with self.market_sync_jobs.submission_lock:
                 job_id = self.market_sync_jobs.create(total=len(symbols))
             self._submit_job(

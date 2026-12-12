@@ -62,9 +62,17 @@ def preflight(service, strategy_name, symbols, start, end, starting_cash=100000,
     if missing:
         warnings.append(f"{len(missing)} selected symbols have no prices in this window.")
     if ranking:
-        warnings.append(
-            f"{ranking['selector']} fixed at the start using {ranking['as_of']} USD market caps ({ranking['source']}). No replacements."
-        )
+        if "metric" in ranking:
+            warnings.append(
+                f"{ranking['selector']} fixed by 30-session average {ranking['metric']} "
+                f"from {ranking['from']} through {ranking['as_of']} (Yahoo Finance). "
+                f"{ranking['eligible']} of {ranking['candidates']} tracked stocks qualified. "
+                "Missing histories and delisted stocks may bias results. No replacements."
+            )
+        else:
+            warnings.append(
+                f"{ranking['selector']} fixed at the start using {ranking['as_of']} USD market caps ({ranking['source']}). No replacements."
+            )
         if missing:
             ready = False
             warnings.append(
@@ -328,7 +336,9 @@ def run_backtest(
     if _strategy_model_names(strategy_name):
         summary["model_artifacts"] = [window.neural_audit]
     if check["ranking"]:
-        summary["market_cap_snapshot"] = check["ranking"]
+        summary["ranking"] = check["ranking"]
+        if "metric" not in check["ranking"]:
+            summary["market_cap_snapshot"] = check["ranking"]
     if symbols and str(symbols[0]).upper().startswith("@"):
         summary["selector"] = symbols[0]
     with service.db.transaction():
