@@ -320,6 +320,7 @@ async function loadUniverse() {
   state.coverage = p.symbols;
   renderUniverse();
   const caps = await api("/api/market/caps");
+  state.capsFetched = caps.fetched_at;
   $("#cap-status").textContent = caps.fetched_at ? "Nasdaq caps / fetched " + caps.fetched_at.slice(0, 10) : "Market caps not cached";
 }
 
@@ -345,6 +346,101 @@ function appendActivity(selector, events, max = 250) {
   while (box.childElementCount > max) box.firstElementChild.remove();
   if (following) box.scrollTop = box.scrollHeight;
 }
+function updateStatus(message) {
+  $("#update-status").textContent = message;
+  $("#update-status").hidden = !message;
+}
+
+async function refreshPrices() {
+  const previous = state.overview?.last_date;
+  await Promise.all([loadOverview(), loadUniverse()]);
+  const form = $("#bars-form");
+  const latest = state.overview.last_date;
+  if (latest && (!previous || form.elements.to.value === previous)) {
+    form.elements.to.value = latest;
+    if (!previous) form.elements.from.value = latest.slice(0, 4) + "-01-01";
+  }
+  if (state.view === "market") {
+    const d = formData(form);
+    await loadBars(d.symbol, d.from, d.to, d.metric);
+  } else state.bars = [];
+  if (state.view === "portfolio" && state.selectedPortfolio) {
+    const valuation = formData($("#valuation-form"));
+    if (valuation.portfolio === state.selectedPortfolio && valuation.date)
+      await selectPortfolio(state.selectedPortfolio, valuation.date);
+  }
+}
+
+// Serialize automatic checks per tab. The server also enforces one sync per workspace.
+let updates = Promise.resolve();
+function ensurePrices(symbols, from, to) {
+  const task = updates.then(async () => {
+    let remaining = 0, changed = false, failures = 0;
+    const requested = symbols ? [...new Set(symbols)] : [];
+    if (state.syncJob || $("#session-dialog").open) return;
+    try {
+      do {
+        const body = symbols ? {symbols: requested.splice(0, 100), from, to} : {};
+        const reply = await post("/api/market/update", body);
+        remaining = reply.remaining;
+        if (!reply.job_id) continue;
+        changed = true;
+        sessionStorage.setItem(storageKey("syncJob"), reply.job_id);
+        const job = await watchSync(reply.job_id, true);
+        if (job.status === "cancelled") {
+          updateStatus("Price update cancelled. Cached prices are still available.");
+          return false;
+        }
+        failures += job.failed_count || 0;
+      } while (requested.length);
+      if (changed) updateStatus(failures ? failures + " downloads failed. Using cached prices and retrying later." : "");
+      return remaining;
+    } catch (error) {
+      updateStatus("Price update unavailable. Using cached prices and retrying later.");
+      console.warn(error.message);
+      return false;
+    } finally {
+      if (changed) await refreshPrices();
+    }
+  });
+  updates = task.catch(() => {});
+  return task;
+}
+
+let priceTimer, checkingPrices = false;
+async function checkPrices() {
+  if (checkingPrices || $("#session-dialog").open) return;
+  checkingPrices = true;
+  clearTimeout(priceTimer);
+  let remaining;
+  try {
+    remaining = await ensurePrices();
+    // Ranked selectors also check freshness on the server before use.
+    if (state.capsFetched && Date.now() - Date.parse(state.capsFetched) > 86400000 &&
+        Date.now() - (state.capsAttempt || 0) > 7200000) {
+      state.capsAttempt = Date.now();
+      try {
+        await post("/api/market/caps/refresh");
+        await loadUniverse();
+      } catch {
+        $("#cap-status").textContent = "Market cap refresh delayed · retrying later";
+      }
+    }
+  } catch (error) {
+    updateStatus("Could not refresh the price display. Retrying later.");
+  } finally {
+    checkingPrices = false;
+    priceTimer = setTimeout(checkPrices, remaining ? 2000 : 15 * 60 * 1000);
+  }
+}
+
+async function plotSelection(d) {
+  const symbols = parseSymbols(d.symbol);
+  if (symbols.length && symbols.length <= 12 && d.from <= d.to)
+    await ensurePrices(symbols, d.from, d.to);
+  await loadBars(d.symbol, d.from, d.to, d.metric);
+}
+
 async function startSync(payload) {
   $("#sync-log").textContent = "";
   const {
@@ -354,7 +450,7 @@ async function startSync(payload) {
   sessionStorage.setItem(storageKey("syncJob"), job_id);
   return watchSync(job_id);
 }
-async function watchSync(id) {
+async function watchSync(id, automatic = false) {
   state.syncJob = id;
   $("#sync-cancel").hidden = false;
   $('#sync-form button[type="submit"]').disabled = true;
@@ -367,25 +463,28 @@ async function watchSync(id) {
       } = await api("/api/market-sync-jobs/" + id + "?after=" + cursor);
       cursor = job.cursor;
       $("#sync-state").textContent = job.completed + "/" + job.total + " / " + Math.round(job.elapsed_seconds) + "s" + (job.cancel_requested ? " / cancelling" : "");
+      if (automatic) updateStatus("Updating daily prices · " + job.completed + " of " + job.total + " symbols");
       $("#sync-progress").value = job.total ? job.completed / job.total * 100 : 0;
       appendActivity("#sync-log", job.events);
       if (job.status !== "running") {
         terminal = true;
-        const errors = Object.keys(job.errors || {});
-        $("#sync-state").textContent = job.status === "completed" ? (errors.length ? errors.length + " symbols failed" : "Up to date") : job.status;
+        const failures = job.failed_count ?? Object.keys(job.errors || {}).length;
+        $("#sync-state").textContent = job.status === "completed" ? (failures ? failures + " symbols failed" : "Complete") : job.status;
         if (job.status === "failed") throw new Error(job.error);
-        toast(job.status === "cancelled" ? "Sync cancelled. Downloaded data was retained." : "Synced " + Object.keys(job.result || {}).length + " symbols" + (errors.length ? "; " + errors.length + " failed (see activity)" : ""));
-        await loadUniverse();
-        break;
+        if (!automatic) {
+          toast(job.status === "cancelled" ? "Sync cancelled. Downloaded data was retained." : "Synced " + Object.keys(job.result || {}).length + " symbols" + (failures ? "; " + failures + " failed (see activity)" : ""));
+          await refreshPrices();
+        }
+        return job;
       }
       await sleep(700);
     }
   } finally {
-    if (terminal) {
+    if (terminal || automatic) {
       sessionStorage.removeItem(storageKey("syncJob"));
       state.syncJob = null;
     }
-    $("#sync-cancel").hidden = terminal;
+    $("#sync-cancel").hidden = terminal || automatic;
     $('#sync-form button[type="submit"]').disabled = false;
   }
 }
@@ -841,7 +940,15 @@ function backtestPayload() {
   };
 }
 async function checkData() {
-  const result = await post("/api/backtests/preflight", backtestPayload());
+  const payload = backtestPayload();
+  let result = await post("/api/backtests/preflight", payload);
+  const from = new Date(payload.from + "T12:00:00Z");
+  const lookback = result.parameters.lookback_days || result.parameters.long_window || 0;
+  from.setUTCDate(from.getUTCDate() - Math.min(36525, lookback * 2));
+  $("#preflight-result").textContent = "Checking cached prices and downloading missing history…";
+  const outcome = await ensurePrices([...result.requested_symbols, payload.benchmark], from.toISOString().slice(0, 10), payload.to);
+  if (outcome === false) throw new Error("Price update interrupted. Check the Market activity log.");
+  result = await post("/api/backtests/preflight", payload);
   $("#preflight-result").innerHTML = '<div class="notice ' + (result.ready ? "" : "error") + '">' + result.symbols.length + " of " + result.requested_symbols.length + " selected symbols have data in this window." + (result.missing_symbols.length ? " Excluded: " + esc(result.missing_symbols.join(", ")) : "") + '</div>';
   if (result.warmup_missing.length) $("#preflight-result").innerHTML += '<p class="notice">' + result.warmup_missing.length + ' symbols need more pre-start history to trade immediately.</p>';
   if (result.missing_symbols.length || result.warmup_missing.length) {
@@ -1131,7 +1238,7 @@ function bindActions() {
         const form = $("#bars-form");
         form.elements.symbol.value = el.dataset.plot;
         const f = formData(form);
-        await loadBars(f.symbol, f.from, f.to, f.metric);
+        await plotSelection(f);
         return;
       }
       if (el.dataset.page) {
@@ -1234,15 +1341,16 @@ function bindActions() {
   on("#bars-form", "submit", async e => {
     e.preventDefault();
     const d = formData(e.target);
-    await withBusy(e.submitter, () => loadBars(d.symbol, d.from, d.to, d.metric));
+    await withBusy(e.submitter, () => plotSelection(d));
   });
   on("#add-symbol-form", "submit", async e => {
     e.preventDefault();
     await withBusy(e.submitter, async () => {
-      await post("/api/universe", formData(e.target));
+      const added = await post("/api/universe", formData(e.target));
       e.target.reset();
       await loadUniverse();
       toast("Symbol added.");
+      await ensurePrices([added.symbol], dateAgo(2), today());
     });
   });
   on("#cap-refresh", "click", e => withBusy(e.currentTarget, async () => {
@@ -1303,6 +1411,8 @@ function bindActions() {
     e.preventDefault();
     const d = formData(e.target);
     await withBusy(e.submitter, async () => {
+      const updated = await ensurePrices([d.symbol], d.date, d.date);
+      if (updated === false) throw new Error("Price check interrupted. Trade not placed.");
       await post("/api/portfolios/" + encodeURIComponent(d.portfolio) + "/trades", d);
       await selectPortfolio(d.portfolio, d.date);
       toast("Trade recorded.");
@@ -1394,6 +1504,11 @@ async function init() {
         $("#bt-cancel").hidden = true;
       }
     });
+    window.addEventListener("online", checkPrices);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) checkPrices();
+    });
+    if (!sync) checkPrices();
     if (sync) watchSync(sync).catch(e => {
       toast(e.message);
       if (e.message.includes("not found")) {
@@ -1401,7 +1516,7 @@ async function init() {
         state.syncJob = null;
         $("#sync-cancel").hidden = true;
       }
-    });
+    }).finally(checkPrices);
   } catch (error) {
     $("#status-text").textContent = "Unavailable";
     toast(error.message);
