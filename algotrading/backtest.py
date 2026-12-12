@@ -70,6 +70,7 @@ class StrategyContext:
     end: date
     parameters: dict
     progress: ProgressCallback | None = None
+    fixed_basket: bool = False
 
 
 @dataclass(frozen=True)
@@ -529,14 +530,23 @@ class AgenticResearchStrategy(Strategy):
         online_research: bool,
     ) -> None:
         fetched_this_window = False
-        for raw_symbol in AGENTIC_RESEARCH_CANDIDATES:
+        candidates = context.symbols if context.fixed_basket else AGENTIC_RESEARCH_CANDIDATES
+        for raw_symbol in candidates:
             symbol = normalize_symbol(raw_symbol)
-            if symbol in state["researched"] or symbol in context.symbols:
+            if symbol in state["researched"] or (
+                not context.fixed_basket and symbol in context.symbols
+            ):
                 continue
-            context.db.add_symbol(symbol)
+            if not context.fixed_basket:
+                context.db.add_symbol(symbol)
             bars = _symbol_bars_ending_on(context.db, symbol, context.start, context.current_date)
             source = "local-market-data"
-            if len(bars) <= lookback and online_research and not fetched_this_window:
+            if (
+                len(bars) <= lookback
+                and online_research
+                and not fetched_this_window
+                and not context.fixed_basket
+            ):
                 source = _sync_agentic_candidate(context, symbol)
                 fetched_this_window = True
                 bars = _symbol_bars_ending_on(

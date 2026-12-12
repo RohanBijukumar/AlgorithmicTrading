@@ -241,7 +241,16 @@ def run_backtest(
         emit(daily)
         previous = valuation.total_value
         context = StrategyContext(
-            window, broker, name, current, selected, start, end, params, progress
+            window,
+            broker,
+            name,
+            current,
+            selected,
+            start,
+            end,
+            params,
+            progress,
+            fixed_basket=bool(check["ranking"]),
         )
         pending = strategy.generate_orders(context) if index < len(dates) - 1 else []
     if cancelled and cancelled():

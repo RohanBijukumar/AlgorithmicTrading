@@ -54,6 +54,19 @@ class HistoricalSelectionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "only 2"):
             self.service.resolve_selection(["@top3"], self.start, self.end)
 
+    def test_research_stays_inside_ranked_basket(self):
+        result = self.service.run(
+            "agentic-research",
+            ["@top1"],
+            date(2024, 1, 5),
+            date(2024, 2, 20),
+            10000,
+            {"lookback_days": 20, "research_interval_days": 5},
+        )
+        portfolio_id = self.db.get_portfolio(result.portfolio_name)["id"]
+        decisions = self.db.list_research_decisions(portfolio_id)
+        self.assertEqual({r["symbol"] for r in decisions}, {"MSFT"})
+
     def test_exit_settlement_and_later_ipo(self):
         self.caps.import_history(
             {"source": "test", "listings": {"AAPL": {"exit_on": "2024-01-05", "exit_price": 17}}}
