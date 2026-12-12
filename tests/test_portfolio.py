@@ -119,6 +119,11 @@ class PortfolioServiceTests(unittest.TestCase):
             service.create("demo", 1000.0)
             service.buy("demo", "AAPL", 1, date(2024, 1, 2))
 
+            with self.assertRaisesRegex(RuntimeError, "abort"):
+                with db.transaction():
+                    self.assertTrue(db.delete_portfolio("demo"))
+                    raise RuntimeError("abort")
+            self.assertEqual(len(db.get_trades(db.get_portfolio("demo")["id"])), 1)
             self.assertTrue(db.delete_portfolio("demo"))
             self.assertIsNone(db.get_portfolio("demo"))
             self.assertFalse(db.delete_portfolio("demo"))

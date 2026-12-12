@@ -456,7 +456,8 @@ class Database:
 
     def delete_portfolio(self, name: str) -> bool:
         with self.connect() as conn:
-            conn.execute("BEGIN IMMEDIATE")
+            if not conn.in_transaction:
+                conn.execute("BEGIN IMMEDIATE")
             row = conn.execute("SELECT id FROM portfolios WHERE name = ?", (name,)).fetchone()
             if row is None:
                 return False
