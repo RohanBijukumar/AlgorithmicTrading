@@ -118,7 +118,7 @@ def degrade(orders, day, seed):
     return fills, missed, partial
 
 
-def replay(window, dates, stocks, rule, case, seed, models, period=None):
+def replay(window, dates, stocks, rule, case, seed, models, period=None, overrides=None):
     expensive = case in ("cost", "friction")
     lag = 2 if case in ("delay", "friction") else 1
     actual = (
@@ -142,6 +142,8 @@ def replay(window, dates, stocks, rule, case, seed, models, period=None):
     if period and rule != "monthly-trend":
         key = "long_window" if rule == "moving-average" else "lookback_days"
         params = validate_parameters(rule, {**params, key: period})
+    if overrides:
+        params = validate_parameters(rule, {**params, **overrides})
     broker = SimulationBroker(window, 0, rule, CAPITAL, params)
     window.neural_registry = load_registry()
     if case == "refit":
