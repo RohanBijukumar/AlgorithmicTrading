@@ -114,6 +114,17 @@
             <form id="backtest-form" class="form-grid">
               <label class="full-width">Strategy<select name="strategy" id="strategy-select" title="Trading rule to evaluate"></select></label>
               <div class="strategy-context full-width"><span class="badge" id="strategy-category"></span><p id="strategy-description"></p></div>
+              <details class="full-width" id="study-presets">
+                <summary>Research presets</summary>
+                <p class="hint">Load a tested configuration. This sets the strategy, symbols, sizing and costs. Your dates and starting balance stay the same.</p>
+                <div class="symbol-options">
+                  <button type="button" data-study="reserve">Fixed reserve<span>5 leaders · 30% cash</span></button>
+                  <button type="button" data-study="target">Risk target<span>5 leaders · 20% volatility</span></button>
+                  <button type="button" data-study="trend">ETF trend<span>SPY · TLT · GLD · SHY</span></button>
+                  <button type="button" data-study="reference">Reference<span>10 leaders · 126 sessions</span></button>
+                </div>
+                <p class="hint">Stock studies refresh the list each January. A single run here keeps the initial list. Compare one year at a time. Historical results include survivorship bias.</p>
+              </details>
               <div class="full-width symbol-picker">
                 <label>Symbols<input id="lab-symbols" name="symbols" value="SPY" required aria-describedby="symbol-help selection-info" autocomplete="off" spellcheck="false"></label>
                 <div class="symbol-options" role="group" aria-label="Symbol shortcuts">

@@ -976,9 +976,26 @@ function describeSelection() {
   }
 }
 
+function loadStudy(key) {
+  const common = {commission: 1, slippage_bps: 5, max_position_pct: 100, cash_reserve_pct: 0,
+    rebalance_tolerance_pct: 0, risk_free_rate: 0, benchmark: "SPY"};
+  const leaders = {lookback_days: 189, top_n: 5, skip_days: 21, rank_buffer: 5, rebalance_days: 10};
+  const [id, params] = {
+    reserve: ["buffered-momentum", {...leaders, positive_only: 1, cash_reserve_pct: 30}],
+    target: ["risk-momentum", {...leaders, volatility_days: 63, volatility_target_pct: 20}],
+    trend: ["multi-horizon-trend", {}],
+    reference: ["momentum", {}]
+  }[key];
+  setStrategy(id, true, {...common,...params});
+  $("#study-presets").open = false;
+  $("#strategy-select").focus();
+  toast("Research settings loaded. Review the dates and starting balance.");
+}
+
 function setStrategy(id, useBasket = false, overrides = null) {
   const profile = state.catalog.find(s => s.id === id);
   if (!profile) return;
+  state.lastStrategy = id;
   $("#strategy-select").value = id;
   $("#strategy-category").textContent = profile.category;
   $("#strategy-description").textContent = profile.description;
@@ -1491,7 +1508,12 @@ function bindActions() {
     if (state.tables.runs) state.tables.runs.page = 1;
     renderRuns();
   });
-  on("#strategy-select", "change", e => setStrategy(e.target.value));
+  for (const button of $$("[data-study]")) button.onclick = () => loadStudy(button.dataset.study);
+  on("#strategy-select", "change", e => {
+    const current = state.catalog.find(s => s.id === state.lastStrategy);
+    const useDefault = $("#lab-symbols").value.trim() === (current?.defaults.symbols || "@liquid100");
+    setStrategy(e.target.value, useDefault);
+  });
   on("#backtest-form", "input", () => {
     $("#preflight-result").replaceChildren();
     describeSelection();
