@@ -26,18 +26,21 @@ class MarketService:
         progress=None,
         continue_on_error: bool = False,
         cancelled=None,
+        starts: dict[str, date] | None = None,
     ) -> dict[str, int]:
         if start > end:
             raise ValueError("start date must be on or before end date")
         self.db.initialize()
         results: dict[str, int] = {}
         self.errors = {}
+        default_start = start
         for raw_symbol in dict.fromkeys(symbols):
             if cancelled and cancelled():
                 from .simulation import BacktestCancelled
 
                 raise BacktestCancelled("Market sync cancelled")
             symbol = self.db.require_symbol(raw_symbol)
+            start = starts[symbol] if starts is not None else default_start
             symbol_row = self.db.get_symbol(symbol)
             provider_symbol = symbol_row["provider_symbol"] if symbol_row else None
             if progress:

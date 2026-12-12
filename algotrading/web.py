@@ -12,7 +12,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 from .backtest import BacktestService
 from .config import DEFAULT_DB_PATH
-from .db import Database
+from .db import Database, utc_now
 from .engine import preflight
 from .jobs import JobStore
 from .market import MarketService
@@ -21,6 +21,7 @@ from .providers import YahooChartMarketDataProvider
 from .reporting import backtest_report, export_csv, run_record
 from .simulation import BacktestCancelled
 from .strategy_config import PARAMETERS
+from .updates import update_plan
 
 STATIC_DIR = Path(__file__).resolve().parent / "web" / "static"
 
@@ -209,6 +210,21 @@ class AppHandler(BaseHTTPRequestHandler):
                 asset_type=body.get("asset_type") or "equity",
             )
             self._json({"symbol": symbol})
+        elif path == "/api/market/update":
+            starts, end, remaining = update_plan(self.database, utc_now(), body)
+            job_id = None
+            if starts:
+                job_id = self.market_sync_jobs.create(total=len(starts))
+                params = {"from": str(min(starts.values())), "to": str(end), "force": True}
+                self._submit_job(
+                    self.market_sync_jobs,
+                    self._run_market_sync_job,
+                    job_id,
+                    list(starts),
+                    params,
+                    starts,
+                )
+            self._json({"job_id": job_id, "remaining": remaining, "through": str(end)})
         elif path == "/api/market/sync":
             symbols = (
                 self.market.list_symbols() if body.get("all") else list(body.get("symbols") or [])
@@ -273,7 +289,9 @@ class AppHandler(BaseHTTPRequestHandler):
     def _submit_job(self, store, target, job_id, *args):
         threading.Thread(target=target, args=(job_id, *args), daemon=True).start()
 
-    def _run_market_sync_job(self, job_id: str, symbols: list[str], body: dict) -> None:
+    def _run_market_sync_job(
+        self, job_id: str, symbols: list[str], body: dict, starts=None
+    ) -> None:
         market = self.market
         try:
             result = market.sync(
@@ -281,12 +299,17 @@ class AppHandler(BaseHTTPRequestHandler):
                 _date(body["from"]),
                 _date(body["to"]),
                 force=bool(body.get("force")),
+                starts=starts,
                 progress=lambda e: self.market_sync_jobs.emit(job_id, e),
                 continue_on_error=True,
                 cancelled=lambda: self.market_sync_jobs.cancelled(job_id),
             )
             self.market_sync_jobs.update(
-                job_id, status="completed", result=result, errors=market.errors
+                job_id,
+                status="completed",
+                result=result,
+                errors=market.errors,
+                failed_count=len(market.errors),
             )
         except BacktestCancelled:
             self.market_sync_jobs.update(job_id, status="cancelled")
