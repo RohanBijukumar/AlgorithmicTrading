@@ -188,7 +188,14 @@ function navigate(view, refresh = true) {
     el.setAttribute("aria-current", el.dataset.view === view ? "page" : "false");
   });
   $("#view-title").textContent = names[view];
-  $("#view-crumb").textContent = names[view];
+  $("#new-test").hidden = view !== "overview";
+  $("#view-subtitle").textContent = {
+    overview: "Market data and your latest backtest results.",
+    market: "Plot price history, manage symbols and download missing data.",
+    backtest: "Choose a strategy, check data coverage and simulate a run.",
+    portfolio: "Create a simulated account, place trades and inspect holdings.",
+    runs: "Open a report or select two to four runs to compare."
+  }[view];
   history.replaceState(null, "", "#" + view);
   $("#chart-tooltip-layer").hidden = true;
   if (refresh) refreshCurrent().catch(e => toast(e.message));
@@ -271,14 +278,43 @@ async function loadOverview() {
   $("#recent-runs").innerHTML = data.recent_runs.map(r => '<button class="recent-run" data-report="' + r.id + '" title="Open run ' + r.id + '"><span><strong>' + esc(strategyName(r.strategy_name)) + '</strong><small>#' + r.id + ' / ' + r.start_date + ' to ' + r.end_date + '</small></span><strong class="' + sign(r.result_summary.total_return) + '">' + pct(r.result_summary.total_return) + '</strong></button>').join("") || '<p class="muted">No saved backtests</p>';
   if (data.recent_runs.length) {
     const report = await api("/api/backtests/" + data.recent_runs[0].id + "/report");
-    $("#overview-chart-title").textContent = strategyName(report.run.strategy_name) + " / Portfolio value";
-    renderPortfolioChart(report.equity, report.trades, "#overview-chart");
+    const link = $("#latest-link");
+    link.dataset.report = report.run.id;
+    link.textContent = strategyName(report.run.strategy_name) + " · Run #" + report.run.id + " ↗";
+    link.title = "Open the full performance report";
+    $("#latest-summary").hidden = $("#overview-mode").hidden = false;
+    $("#overview-mode").onclick = event => {
+      if (event.target.dataset.mode) showLatest(report, event.target.dataset.mode);
+    };
+    showLatest(report, "value");
   } else {
+    $("#latest-summary").hidden = $("#overview-mode").hidden = true;
+    $("#overview-chart-title").textContent = "Portfolio performance";
     state.charts.delete("#overview-chart");
     $("#overview-chart").innerHTML = '<div class="chart-empty">' + icon("chart-line") + '<span>No research results yet</span><button class="secondary-button" data-preset="buy-and-hold" title="Configure a market baseline">Set up a baseline</button></div>';
   }
   decorate();
 }
+function showLatest({run, equity, trades}, mode) {
+  const loss = mode === "drawdown";
+  const summary = run.result_summary;
+  const title = loss ? "Drawdown from peak" : "Portfolio value";
+  $("#overview-chart-title").textContent = title;
+  $("#latest-value").textContent = loss ? pct(summary.max_drawdown) : money(equity.at(-1)?.total_value);
+  const change = $("#latest-change");
+  change.textContent = loss ? "Max drawdown" : pct(summary.total_return) + " total return";
+  change.className = loss ? "negative" : sign(summary.total_return);
+  $$("#overview-mode button").forEach(button => {
+    const active = button.dataset.mode === mode;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-pressed", String(active));
+  });
+  drawSeries("#overview-chart", [{
+    name: title, color: loss ? "var(--danger)" : "var(--plot)",
+    points: equity.map(p => ({date: p.date, value: loss ? p.drawdown : p.total_value}))
+  }], {title, percent: loss, points: equity, trades, overview: true});
+}
+
 async function loadUniverse() {
   const p = await api("/api/market/coverage");
   state.coverage = p.symbols;
@@ -455,7 +491,7 @@ function drawSeries(selector, series, options = {}) {
     pad = {
       left: 62,
       right: 17,
-      top: 37,
+      top: options.overview ? 14 : 37,
       bottom: 32
     };
   const dates = [...new Set(usable.flatMap(s => s.points.map(p => p.date)))].sort(),
@@ -469,24 +505,31 @@ function drawSeries(selector, series, options = {}) {
   }
   const margin = (max - min) * .09 || Math.max(1, Math.abs(max) * .01);
   min -= margin;
-  max += margin;
+  max = options.overview && options.percent ? 0 : max + margin;
   const x = i => pad.left + (dates.length === 1 ? .5 : i / (dates.length - 1)) * (width - pad.left - pad.right);
   const y = v => pad.top + (max - v) / (max - min) * (height - pad.top - pad.bottom),
     format = options.percent ? pct : compactMoney;
-  let svg = '<svg viewBox="0 0 ' + width + ' ' + height + '" role="img" aria-label="' + esc(options.title || "Portfolio value over time") + '"><text x="' + pad.left + '" y="18" class="chart-title">' + esc(options.title || "Portfolio value over time") + '</text>';
+  const title = esc(options.title || "Portfolio value over time");
+  let svg = `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${title}">`;
+  if (options.overview) {
+    svg += `<defs><linearGradient id="equity-fill" x2="0" y2="100%">
+      <stop stop-color="${usable[0].color}" stop-opacity=".23"/>
+      <stop offset="1" stop-color="${usable[0].color}" stop-opacity=".01"/>
+    </linearGradient></defs>`;
+  } else svg += `<text x="${pad.left}" y="18" class="chart-title">${title}</text>`;
   for (let i = 0; i < 4; i++) {
     const v = max - (max - min) * i / 3,
       yy = y(v);
     svg += '<line x1="' + pad.left + '" y1="' + yy + '" x2="' + (width - pad.right) + '" y2="' + yy + '" class="chart-grid"/><text x="2" y="' + (yy + 4) + '" class="chart-label">' + esc(format(v)) + '</text>';
   }
-  chartTickIndexes(dates.length).forEach(i => {
-    const label = width < 600 ? dates[i].slice(5).replace("-", "/") : dates[i];
+  chartTickIndexes(dates.length, options.overview && width < 480 ? 3 : 5).forEach(i => {
+    const label = options.overview ? dates[i].slice(0, 7) : width < 600 ? dates[i].slice(5).replace("-", "/") : dates[i];
     svg += '<text x="' + x(i) + '" y="' + (height - 8) + '" text-anchor="' + (i === 0 ? "start" : i === dates.length - 1 ? "end" : "middle") + '" class="chart-label">' + label + '</text>';
   });
   usable.forEach((s, index) => {
     const pts = sample(s.points),
       line = pts.map(p => x(dateIndex.get(p.date)).toFixed(1) + "," + y(p.value).toFixed(1)).join(" ");
-    if (index === 0 && usable.length === 1) svg += '<polygon points="' + x(dateIndex.get(pts[0].date)) + ',' + (height - pad.bottom) + ' ' + line + ' ' + x(dateIndex.get(pts.at(-1).date)) + ',' + (height - pad.bottom) + '" fill="' + (options.percent ? color("negative-bg") : color("positive-bg")) + '"/>';
+    if (index === 0 && usable.length === 1) svg += '<polygon points="' + x(dateIndex.get(pts[0].date)) + ',' + (height - pad.bottom) + ' ' + line + ' ' + x(dateIndex.get(pts.at(-1).date)) + ',' + (height - pad.bottom) + '" fill="' + (options.overview ? "url(#equity-fill)" : options.percent ? color("negative-bg") : color("positive-bg")) + '"/>';
     svg += '<polyline points="' + line + '" fill="none" stroke="' + s.color + '" stroke-width="2" stroke-linejoin="round"' + (s.dashed ? ' stroke-dasharray="4 4"' : "") + '/>';
   });
   svg += '<line data-hover x1="0" x2="0" y1="' + pad.top + '" y2="' + (height - pad.bottom) + '" class="chart-hover-line" visibility="hidden"/><rect data-hitbox x="' + pad.left + '" y="' + pad.top + '" width="' + (width - pad.left - pad.right) + '" height="' + (height - pad.top - pad.bottom) + '" fill="transparent"/></svg>';
@@ -1291,7 +1334,13 @@ function bindActions() {
   window.addEventListener("hashchange", () => navigate(location.hash.slice(1)));
 }
 async function init() {
-  document.documentElement.dataset.theme = localStorage.getItem("theme") || "dark";
+  document.documentElement.dataset.theme = localStorage.getItem("theme") || "light";
+  $("#theme-toggle").innerHTML = icon(document.documentElement.dataset.theme === "dark" ? "sun" : "moon");
+  $$("#backtest-form [data-param] input, #backtest-form details input").forEach(input => {
+    const hint = document.createElement("small");
+    hint.textContent = input.title;
+    input.after(hint);
+  });
   const lastYear = new Date().getFullYear() - 1;
   $$('input[type="date"]').forEach(input => {
     input.value = input.name === "from" ? lastYear + "-01-01" : input.name === "to" ? lastYear + "-12-31" : today();
@@ -1312,7 +1361,8 @@ async function init() {
       $(".local-label").textContent = "PRIVATE SIMULATION";
       $("#account-logout").onclick = clearHostedSession;
     }
-    $("#db-path").textContent = health.db;
+    $("#db-path").textContent = health.db.split(/[\\/]/).pop();
+    $("#db-path").title = health.db;
     $("#status-text").textContent = "Connected";
     $("#status-dot").classList.add("ok");
     await loadStrategies();
