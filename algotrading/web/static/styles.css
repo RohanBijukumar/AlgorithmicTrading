@@ -308,3 +308,13 @@ input:not([type="checkbox"]),select { border-color:color-mix(in srgb,var(--line)
   .sidebar { padding-inline:10px; }
   .lab-results .metric-row { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
+
+.symbol-options { display:flex; flex-wrap:wrap; gap:6px; margin:9px 0; }
+.symbol-options button { background:var(--surface-2); border:1px solid transparent; color:var(--ink); border-radius:6px; padding:5px 9px; font-size:12px; }
+.symbol-options button:hover,.symbol-options button[aria-pressed="true"] { background:var(--selection); border-color:var(--accent); color:var(--accent); }
+.symbol-picker .hint { margin:8px 0; }
+.symbol-picker details { padding-top:8px; margin-top:10px; }
+.symbol-picker summary { margin-bottom:0; font-weight:550; color:var(--accent); }
+#selection-info,#preflight-result details { font-size:12px; color:var(--muted); overflow-wrap:anywhere; }
+#selection-info { border-left:2px solid currentColor; padding-left:8px; }
+.symbol-picker,#preflight-result { min-width:0; }

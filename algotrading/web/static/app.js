@@ -386,7 +386,7 @@ async function refreshPrices() {
 
 // Serialize automatic checks per tab. The server also enforces one sync per workspace.
 let updates = Promise.resolve();
-function ensurePrices(symbols, from, to) {
+function ensurePrices(symbols, from, to, historical = false) {
   const task = updates.then(async () => {
     let remaining = 0, changed = false, failures = 0;
     const requested = symbols ? [...new Set(symbols)] : [];
@@ -400,7 +400,7 @@ function ensurePrices(symbols, from, to) {
     }
     try {
       do {
-        const body = symbols ? {symbols: requested.splice(0, 100), from, to} : {};
+        const body = symbols ? {symbols: requested.splice(0, 100), from, to, historical} : {};
         let reply = await post("/api/market/update", body);
         while (reply.wait_for) {
           updateStatus("Another tab is downloading prices. Waiting for coverage…");
@@ -445,13 +445,13 @@ async function checkPrices() {
   let remaining;
   try {
     remaining = await ensurePrices();
-    // Ranked selectors also check freshness on the server before use.
-    if (state.capsFetched && Date.now() - Date.parse(state.capsFetched) > 86400000 &&
+    // Seed new archives and keep collecting dated rankings.
+    if ((!state.capsFetched || Date.now() - Date.parse(state.capsFetched) > 86400000) &&
         Date.now() - (state.capsAttempt || 0) > 7200000) {
       state.capsAttempt = Date.now();
       try {
         await post("/api/market/caps/refresh");
-        await loadUniverse();
+        await Promise.all([loadUniverse(), loadRankings()]);
       } catch {
         $("#cap-status").textContent = "Market cap refresh delayed · retrying later";
       }
@@ -938,6 +938,39 @@ async function loadStrategies() {
   setStrategy("buy-and-hold", true);
 }
 
+async function loadRankings() {
+  const {snapshots} = await api("/api/market/caps/history");
+  state.rankings = snapshots;
+  const dates = $("#ranking-dates");
+  dates.replaceChildren(new Option(snapshots.length ? "Choose a start date" : "No snapshots saved", ""));
+  for (const row of snapshots) dates.add(new Option(row.as_of + " · " + row.companies.toLocaleString() + " stocks", row.as_of));
+  describeSelection();
+}
+
+function describeSelection() {
+  const value = $("#lab-symbols").value.trim().toLowerCase();
+  const start = $("#backtest-form").elements.from.value;
+  const info = $("#selection-info");
+  const top = /^@top([1-9][0-9]*)$/.exec(value);
+  $$("[data-selector]").forEach(button => button.setAttribute("aria-pressed", String(button.dataset.selector === value)));
+  info.hidden = !value.includes("@");
+  info.classList.remove("negative");
+  if (top) {
+    const row = state.rankings?.find(r => r.as_of <= start);
+    if (row && Date.parse(start) - Date.parse(row.as_of) <= 7 * 86400000) {
+      info.textContent = "Top " + top[1] + " fixed at start · " + row.as_of + " · " + row.source;
+    } else {
+      info.classList.add("negative");
+      info.textContent = "No ranking within 7 days on or before " + (start || "the start date") + ". Choose a snapshot or import one below.";
+    }
+  } else if (value === "@universe") {
+    info.textContent = "New listings become eligible once priced. Confirmed exits settle on their exit date.";
+  } else if (!info.hidden) {
+    info.classList.add("negative");
+    info.textContent = "Use one keyword by itself, such as @universe or @top100.";
+  }
+}
+
 function setStrategy(id, useBasket = false, overrides = null) {
   const profile = state.catalog.find(s => s.id === id);
   if (!profile) return;
@@ -964,6 +997,7 @@ function setStrategy(id, useBasket = false, overrides = null) {
     }
   $$(".strategy-item").forEach(item => item.classList.toggle("active", item.dataset.preset === id));
   $("#preflight-result").innerHTML = "";
+  describeSelection();
   decorate();
 }
 
@@ -981,7 +1015,7 @@ async function checkData() {
   const lookback = result.parameters.lookback_days || result.parameters.long_window || 0;
   from.setUTCDate(from.getUTCDate() - Math.min(36525, lookback * 2));
   $("#preflight-result").textContent = "Checking cached prices and downloading missing history…";
-  const outcome = await ensurePrices([...result.requested_symbols, payload.benchmark], from.toISOString().slice(0, 10), payload.to);
+  const outcome = await ensurePrices([...result.requested_symbols, payload.benchmark], from.toISOString().slice(0, 10), payload.to, payload.symbols[0]?.startsWith("@"));
   if (JSON.stringify(payload) !== JSON.stringify(backtestPayload())) {
     $("#preflight-result").textContent = "Settings changed. Check data again before running.";
     throw new Error($("#preflight-result").textContent);
@@ -993,8 +1027,14 @@ async function checkData() {
   // A queued background batch may have filled the gap while this check waited.
   if (outcome.changed || result.missing_symbols.length || result.warmup_missing.length)
     result = await post("/api/backtests/preflight", payload);
-  $("#preflight-result").innerHTML = '<div class="notice ' + (result.ready ? "" : "error") + '">' + result.symbols.length + " of " + result.requested_symbols.length + " selected symbols have data in this window." + (result.missing_symbols.length ? " Excluded: " + esc(result.missing_symbols.join(", ")) : "") + '</div>';
-  if (!result.ready && result.symbols.length) $("#preflight-result").innerHTML += '<p class="notice error">Choose at least two trading sessions for next-open execution.</p>';
+  $("#preflight-result").innerHTML = '<div class="notice ' + (result.ready ? "" : "error") + '">' + result.symbols.length + " of " + result.requested_symbols.length + " selected symbols have data in this window." + (result.missing_symbols.length ? (result.ranking ? " Missing prices block this fixed basket: " : " Excluded: ") + esc(result.missing_symbols.join(", ")) : "") + '</div>';
+  if (result.ranking) {
+    const preview = document.createElement("details");
+    preview.innerHTML = '<summary>' + esc(result.ranking.selector) + ' · ' + esc(result.ranking.as_of) + ' · View starting basket</summary>';
+    preview.append(document.createTextNode(result.requested_symbols.join(", ")));
+    $("#preflight-result").prepend(preview);
+  }
+  if (!result.ready && result.symbols.length && !(result.ranking && result.missing_symbols.length)) $("#preflight-result").innerHTML += '<p class="notice error">Choose at least two trading sessions for next-open execution.</p>';
   if (result.warmup_missing.length) $("#preflight-result").innerHTML += '<p class="notice">' + result.warmup_missing.length + ' symbols need more pre-start history to trade immediately.</p>';
   if (result.missing_symbols.length || result.warmup_missing.length) {
     $("#preflight-result").innerHTML += '<button type="button" class="subtle-button" data-sync-selection="true" title="Open data sync with this universe and a warm-up buffer">' + icon("download") + 'Prepare data sync</button>';
@@ -1014,6 +1054,8 @@ async function runBacktest(event) {
       checked = await checkData();
       if (JSON.stringify(payload) !== JSON.stringify(backtestPayload()))
         throw new Error("Settings changed during the data check. Run again with the new settings.");
+      if (checked.ranking && checked.missing_symbols.length)
+        throw new Error("Some starting members have no price history. See Check data for details.");
       if (!checked.ready) throw new Error(checked.symbols.length ?
         "Choose at least two trading sessions for next-open execution." :
         "No prices available for these dates. Check the selected symbols and date range.");
@@ -1400,6 +1442,33 @@ function bindActions() {
     renderRuns();
   });
   on("#strategy-select", "change", e => setStrategy(e.target.value));
+  on("#backtest-form", "input", () => {
+    $("#preflight-result").replaceChildren();
+    describeSelection();
+  });
+  for (const button of $$("[data-selector]")) button.onclick = () => {
+    $("#lab-symbols").value = button.dataset.selector;
+    $("#lab-symbols").dispatchEvent(new Event("input", {bubbles: true}));
+    if ($("#selection-info").classList.contains("negative")) $("#ranking-tools").open = true;
+  };
+  on("#ranking-dates", "change", e => {
+    if (!e.target.value) return;
+    const form = $("#backtest-form");
+    form.elements.from.value = e.target.value;
+    form.elements.from.dispatchEvent(new Event("input", {bubbles: true}));
+    e.target.value = "";
+    if (form.elements.to.value <= form.elements.from.value) toast("Choose an end date after the new start date.");
+  });
+  on("#import-rankings", "click", () => $("#ranking-file").click());
+  on("#ranking-file", "change", async e => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    if (file.size > (state.hosted ? 65536 : 1048576)) throw new Error("File too large. Use market cap-import for larger files.");
+    const result = await post("/api/market/caps/import", JSON.parse(await file.text()));
+    await loadRankings();
+    toast("Imported " + result.snapshots + " snapshots and " + result.listings + " listing records.");
+  });
   on("#refresh-all", "click", () => refreshCurrent());
   on("#help-open", "click", () => $("#help-dialog").showModal());
   on("#help-close", "click", () => $("#help-dialog").close());
@@ -1429,7 +1498,7 @@ function bindActions() {
   });
   on("#cap-refresh", "click", e => withBusy(e.currentTarget, async () => {
     await post("/api/market/caps/refresh", {});
-    await loadUniverse();
+    await Promise.all([loadUniverse(), loadRankings()]);
     toast("Market caps refreshed.");
   }));
   on("#expand-universe-form", "submit", async e => {
@@ -1504,6 +1573,7 @@ function bindActions() {
     setStrategy(r.strategy_name, true, {
       risk_free_rate: 0,
       ...r.parameters,
+      symbols: r.result_summary.selector || r.parameters.symbols,
       from: r.start_date,
       to: r.end_date,
       cash: r.parameters.starting_cash,
@@ -1551,6 +1621,7 @@ async function init() {
     $("#status-text").textContent = "Connected";
     $("#status-dot").classList.add("ok");
     await loadStrategies();
+    await loadRankings();
     try {
       const draft = state.hosted ? null : JSON.parse(localStorage.getItem("backtestDraft") || "null");
       if (draft) setStrategy(draft.strategy, false, draft);

@@ -114,8 +114,26 @@
             <form id="backtest-form" class="form-grid">
               <label class="full-width">Strategy<select name="strategy" id="strategy-select" title="Trading rule to evaluate"></select></label>
               <div class="strategy-context full-width"><span class="badge" id="strategy-category"></span><p id="strategy-description"></p></div>
-              <label class="full-width">Symbols<input name="symbols" value="SPY" list="symbol-selectors" required title="Tickers, @universe, or @topN by current market cap"><small>Separate tickers with spaces or use @top50 for the 50 largest companies by current market cap.</small></label>
-              <datalist id="symbol-selectors"><option value="@universe"></option><option value="@top100"></option><option value="@top50"></option></datalist>
+              <div class="full-width symbol-picker">
+                <label>Symbols<input id="lab-symbols" name="symbols" value="SPY" required aria-describedby="symbol-help selection-info" autocomplete="off" spellcheck="false"></label>
+                <div class="symbol-options" role="group" aria-label="Symbol shortcuts">
+                  <button type="button" data-selector="@universe">@universe</button>
+                  <button type="button" data-selector="@top25">@top25</button>
+                  <button type="button" data-selector="@top50">@top50</button>
+                  <button type="button" data-selector="@top100">@top100</button>
+                  <button type="button" data-selector="@top500">@top500</button>
+                </div>
+                <p class="hint" id="symbol-help">Enter tickers separated by spaces or one keyword. @universe follows listings. @topN fixes the N largest companies by USD market cap at the start. Use any positive whole number.</p>
+                <p id="selection-info" role="status" hidden></p>
+                <details id="ranking-tools">
+                  <summary>Historical rankings</summary>
+                  <p class="hint">We use the latest ranking on or before your start date, up to 7 days earlier. Later IPOs never replace an exit in a fixed basket.</p>
+                  <label>Available snapshots<select id="ranking-dates"><option value="">Choose a start date</option></select></label>
+                  <p class="hint">Choosing a snapshot sets From. Import a JSON file with a source, dated USD market caps and optional listing dates. Imports replace matching snapshots and listing records. See README.md for the format.</p>
+                  <button class="secondary-button" type="button" id="import-rankings"><i data-lucide="upload"></i>Import rankings</button>
+                  <input type="file" id="ranking-file" accept="application/json,.json" hidden>
+                </details>
+              </div>
               <label>From<input name="from" type="date" required title="First test date; earlier cached bars warm up signals"></label><label>To<input name="to" type="date" required title="Last test date"></label>
               <label>Starting cash<input name="cash" type="number" value="100000" min="0.00000001" step="any" required title="Any positive starting balance in USD"></label><label>Benchmark<input name="benchmark" value="SPY" required title="Reference buy-and-hold investment"></label>
               <label data-param="lookback_days">Lookback<input name="lookback_days" type="number" min="1" title="Historical sessions in the signal"></label>
@@ -205,7 +223,7 @@
     </main>
   </div>
   <dialog id="help-dialog"><div class="panel-head"><h2>Research reference</h2><button class="icon-button" id="help-close" title="Close reference" aria-label="Close reference"><i data-lucide="x"></i></button></div>
-    <dl><dt>Return</dt><dd>Change from starting capital, after trading costs. Green is positive; red is negative.</dd><dt>Drawdown</dt><dd>Decline from the highest portfolio value reached so far.</dd><dt>Sharpe / Sortino</dt><dd>Return relative to total / downside volatility. Undefined ratios show a dash.</dd><dt>Execution</dt><dd>Backtest signals use the close; orders fill at the next session's adjusted open. Manual trades use an exact-session adjusted close.</dd><dt>Data basis</dt><dd>USD, adjusted-price simulation. Shares are normalized units; dividends and splits are not separate ledger events.</dd><dt>Universe</dt><dd>@universe is all active symbols. @topN ranks active companies by current cached Nasdaq USD market caps. N can be any positive integer; rankings are not historical constituents.</dd><dt>Research limits</dt><dd>Current constituents create survivorship bias. Missing held prices are carried forward and flagged. Neural and discovery strategies are experimental.</dd><dt>CLI</dt><dd>The web workspace and python3 -m algotrading share the same local database. See README.md for setup and help.md for command reference.</dd></dl>
+    <dl><dt>Return</dt><dd>Change from starting capital, after trading costs. Green is positive; red is negative.</dd><dt>Drawdown</dt><dd>Decline from the highest portfolio value reached so far.</dd><dt>Sharpe / Sortino</dt><dd>Return relative to total / downside volatility. Undefined ratios show a dash.</dd><dt>Execution</dt><dd>Backtest signals use the close; orders fill at the next session's adjusted open. Manual trades use an exact-session adjusted close.</dd><dt>Data basis</dt><dd>USD, adjusted-price simulation. Shares are normalized units; dividends and splits are not separate ledger events.</dd><dt>Universe</dt><dd>@universe includes tracked listings during the window. @topN fixes the top N by USD market cap using a snapshot on or up to seven days before the start. No later replacements.</dd><dt>Research limits</dt><dd>Incomplete historical coverage can bias results. Known exits settle at the recorded amount. Other missing held prices carry forward and are flagged. Neural and discovery strategies are experimental.</dd><dt>CLI</dt><dd>The web workspace and python3 -m algotrading share the same local database. See README.md for setup and help.md for command reference.</dd></dl>
   </dialog>
   <dialog id="confirm-dialog"><h2 id="confirm-title">Confirm deletion</h2><p id="confirm-message"></p><div class="form-actions"><button id="confirm-no" class="secondary-button">Cancel</button><button id="confirm-yes" class="danger-button">Delete</button></div></dialog>
   <div id="toast" role="status"></div><div class="chart-tooltip" id="chart-tooltip-layer" hidden></div>
