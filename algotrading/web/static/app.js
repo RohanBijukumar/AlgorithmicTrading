@@ -286,7 +286,7 @@ async function loadOverview() {
     $("#overview-mode").onclick = event => {
       if (event.target.dataset.mode) showLatest(report, event.target.dataset.mode);
     };
-    showLatest(report, "value");
+    showLatest(report, $("#overview-mode .active")?.dataset.mode || "value");
   } else {
     $("#latest-summary").hidden = $("#overview-mode").hidden = true;
     $("#overview-chart-title").textContent = "Portfolio performance";
@@ -377,7 +377,14 @@ function ensurePrices(symbols, from, to) {
   const task = updates.then(async () => {
     let remaining = 0, changed = false, failures = 0;
     const requested = symbols ? [...new Set(symbols)] : [];
-    if (state.syncJob || $("#session-dialog").open) return;
+    if ($("#session-dialog").open) return false;
+    if (state.syncJob) {
+      if (!symbols) return 0;
+      updateStatus("Waiting for the current download to finish…");
+      while (state.syncJob && !$("#session-dialog").open) await sleep(750);
+      if ($("#session-dialog").open) return false;
+      updateStatus("");
+    }
     try {
       do {
         const body = symbols ? {symbols: requested.splice(0, 100), from, to} : {};
@@ -394,7 +401,7 @@ function ensurePrices(symbols, from, to) {
         failures += job.failed_count || 0;
       } while (requested.length);
       if (changed) updateStatus(failures ? failures + " downloads failed. Using cached prices and retrying later." : "");
-      return remaining;
+      return symbols ? {changed, failures} : remaining;
     } catch (error) {
       updateStatus("Price update unavailable. Using cached prices and retrying later.");
       console.warn(error.message);
@@ -436,8 +443,10 @@ async function checkPrices() {
 
 async function plotSelection(d) {
   const symbols = parseSymbols(d.symbol);
-  if (symbols.length && symbols.length <= 12 && d.from <= d.to)
-    await ensurePrices(symbols, d.from, d.to);
+  if (symbols.length && symbols.length <= 12 && d.from <= d.to) {
+    const outcome = await ensurePrices(symbols, d.from, d.to);
+    if (outcome?.changed && state.view === "market") return;
+  }
   await loadBars(d.symbol, d.from, d.to, d.metric);
 }
 
@@ -482,9 +491,10 @@ async function watchSync(id, automatic = false) {
   } finally {
     if (terminal || automatic) {
       sessionStorage.removeItem(storageKey("syncJob"));
-      state.syncJob = null;
     }
-    $("#sync-cancel").hidden = terminal || automatic;
+    // A lost polling connection must not block subsequent checks in this tab.
+    state.syncJob = null;
+    $("#sync-cancel").hidden = true;
     $('#sync-form button[type="submit"]').disabled = false;
   }
 }
@@ -947,8 +957,13 @@ async function checkData() {
   from.setUTCDate(from.getUTCDate() - Math.min(36525, lookback * 2));
   $("#preflight-result").textContent = "Checking cached prices and downloading missing history…";
   const outcome = await ensurePrices([...result.requested_symbols, payload.benchmark], from.toISOString().slice(0, 10), payload.to);
-  if (outcome === false) throw new Error("Price update interrupted. Check the Market activity log.");
-  result = await post("/api/backtests/preflight", payload);
+  if (outcome === false) {
+    $("#preflight-result").textContent = "Price update interrupted. Check the Market activity log.";
+    throw new Error($("#preflight-result").textContent);
+  }
+  // A queued background batch may have filled the gap while this check waited.
+  if (outcome.changed || result.missing_symbols.length || result.warmup_missing.length)
+    result = await post("/api/backtests/preflight", payload);
   $("#preflight-result").innerHTML = '<div class="notice ' + (result.ready ? "" : "error") + '">' + result.symbols.length + " of " + result.requested_symbols.length + " selected symbols have data in this window." + (result.missing_symbols.length ? " Excluded: " + esc(result.missing_symbols.join(", ")) : "") + '</div>';
   if (result.warmup_missing.length) $("#preflight-result").innerHTML += '<p class="notice">' + result.warmup_missing.length + ' symbols need more pre-start history to trade immediately.</p>';
   if (result.missing_symbols.length || result.warmup_missing.length) {
@@ -967,7 +982,7 @@ async function runBacktest(event) {
     let checked;
     try {
       checked = await checkData();
-      if (!checked.ready) throw new Error("Sync price data before running this test.");
+      if (!checked.ready) throw new Error("No prices available for these dates. Check the selected symbols and date range.");
     } catch (error) {
       $("#bt-status").textContent = "Needs attention";
       throw error;
