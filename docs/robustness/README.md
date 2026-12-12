@@ -1,5 +1,7 @@
 # Which strategies deserve a paper trial?
 
+**Correction for 2026 only.** The original partial-year rows use a mixed Yahoo price scale for SNDK. Use the [revised diagnostic](../round2/partial.csv) for 2026. The 2007–2025 comparison ends before that boundary.
+
 **No return strategy cleared all the tests.** Relative momentum made the strongest case for further testing. Inverse volatility on SPY, TLT and GLD had the most stable defensive results. Equal weighting those same three funds captured most of the drawdown reduction. Keep both controls in any prospective trial.
 
 [Open the interactive comparison](compare.html) locally to switch strategies, controls, charts and sorting. GitHub users can download the standalone HTML file and open it offline. The [evaluation plan](protocol.md) was committed before measuring results. The shifted-start, candidate-order, additional shuffled fits and revised discovery checks are exploratory follow-ups.

@@ -1,6 +1,32 @@
-# Second strategy study · running report
+# Strategy study 2 · What survived the grid search?
 
-**Decision before results** — keep capital off the line. The [first study](../robustness/README.md) found intriguing momentum returns, large drawdowns and unconvincing neural evidence. This round uses the same frozen Yahoo sample, so all findings are retrospective.
+**Decision — paper test only.** No grid rule cleared the joint return test. The most useful new controls are a fixed cash reserve, volatility scaling and a three-horizon ETF allocation. Keep the reference strategies beside them. The strongest five-stock returns came with drawdowns that can exceed 60%. The annual grid, follow-ups and partial 2026 checks are development evidence.
+
+[Explore 600 settings](explorer.html) · [Continuous accounts](carry.csv) · [Neural results](networks.csv) · [Execution stress](orders.csv) · [Reproduce](#reproduce)
+
+## What changed in Strategy Lab
+
+Open **Research presets** to load sizing, symbols, base costs and strategy inputs. The six buttons preserve dates and starting balance. ETF trend and its equal-weight comparator use different treatment of SHY. Stock presets use `@liquid100`. A single Strategy Lab run keeps its initial basket fixed. To compare yearly runs, reselect at each January start. The continuous study's January refresh, artificial exits and impaired-order paths run in the research tools only.
+
+| Preset | What it does | Reason to keep it |
+|---|---|---|
+| Reference | Ten strongest 126-session returns every 21 sessions | Simple growth comparator |
+| Fixed reserve | Five positive 189-session leaders, newest 21 sessions skipped, five extra exit ranks, 30% cash, ten-session cadence | Isolate the effect of keeping cash |
+| Risk target | Same leaders, cut exposure when 63-session estimated annual volatility exceeds 20% | Check how dynamic risk sizing changes drawdowns |
+| SPY trend brake | Same leaders, reserve at least 50% when SPY falls below its 200-session average on a decision date | Test regime dependence |
+| ETF trend | Split SPY, TLT and GLD sleeves by three positive-return votes, with SHY as reserve | A lower historical drawdown candidate |
+| Equal weight | SPY, TLT and GLD without timing | Measure what simple diversification achieved |
+
+No active neural weights were overwritten. Four strategies were added to the app and CLI. Matched execution tests leave simulated orders in memory. No automatic real trading or future monitoring was enabled.
+
+## Recommendation and next steps
+
+1. Freeze the six presets. Make the three-fund equal-weight rule and original stock momentum mandatory controls. Record the exact stocks and exclusions before the first decision. Test each in an independent paper account for at least 12 rebalance opportunities and a full year. Avoid modifying a running trial.
+2. Start with the ETF pair if the priority is smaller losses. Use the fixed-reserve and volatility-targeted stock rules to study the growth versus drawdown trade. Keep five-stock concentration and SPY timing under observation. A 20% volatility target cannot guarantee a 20% drawdown limit.
+3. Capture timestamped quotes and actual paper fills on both sides, including unfilled shares and canceled attempts. Compare with the open and the decision close. Model unadjusted share counts, cash availability, corporate actions, fees and participation in the opening auction before interpreting simulated fills as executable.
+4. Pause promotion on missing exits, uncertain adjustments, stale holdings or a cash/position mismatch. Collect the point-in-time security universe going forward. Preserve failed symbols. Record every proposed rule change as a new experiment. No amount of extra grid searching can substitute for those observations.
+
+**Sample boundary.** The [first study](../robustness/README.md) found intriguing momentum returns, large drawdowns and unconvincing neural evidence. This round uses the same frozen Yahoo sample, so all findings are retrospective.
 
 ## Search plan
 
@@ -9,7 +35,7 @@
 3. Refit stock rankers on prior annual liquidity cohorts. Use within-date ranks of forward returns, features observed through the close, year-bounded targets and previous-year early stopping. Cross 5/10 years of history, 8/24 hidden units and two optimizer/regularization profiles. Fit five seeds and a matched within-date shuffled target control. Compare rank correlations and actual portfolio returns. Keep weights out of production until there is independent evidence.
 4. A distribution of good outcomes matters more than the single highest return. Maintain a prospective paper trial as the next gate. Historical grid search cannot establish live profitability or reconstruct missing delistings.
 
-Current checkpoint — protocol fixed, new tests pending.
+The [parameter explorer](explorer.html) compares all 600 rules offline. Open the downloaded file in a browser. The reporting sections below follow the order of the research.
 
 ## Checkpoint 1 · 1,520 networks and 2,736 portfolio replays
 
@@ -99,3 +125,48 @@ In a separate [horizon test](horizons.csv) five-year training windows and five s
 | 126 sessions | 7.0% | 7.9% | 13.1% | 18.9% |
 
 All six real-label neural ensembles had negative mean rank correlation. No horizon justified deploying a neural model. Counts are experiment runs, not independent observations.
+
+## Checkpoint 7 · Exposure limits and observed failure modes
+
+[Brake sensitivity](brake.csv) includes 100-, 150-, 200- and 250-session SPY averages and 25%, 50% or 75% reserve floors. The 12 five-stock choices reduced primary-period drawdown from 55.8% to a range of 41.1–47.4%. The 200-session, 50% setting grew at 25.2% with 41.8% drawdown and 20.3% median combined-stress growth in the annually restarted accounts. In 2001–06 its combined-stress growth was only 1.9%. The SPY signal is checked only on rebalance dates. A weak signal cannot force an instantaneous sale.
+
+**Price audit.** A fresh Yahoo fetch showed that the archived SNDK series switched price scales by a factor of eight between August 27 and 28, 2026. This manufactured a one-session loss of 87.5%. CTVA also had inconsistent scales. SHEL had an intervening data gap. Full Yahoo histories repaired those local series. The original archival study copy remains unchanged. The app now checks overlapping Yahoo observations and requests a complete refresh when close or adjusted close changes by more than one basis point. If the second response lacks old or newly requested observations the existing series is retained. This guards new joins. Other pre-existing errors, small revisions, manual imports and historic share counts still need separate reconciliation.
+
+The [fresh-price comparison](quote-audit.csv) uses the original January 2026 list, fetching one coherent Yahoo history per symbol plus SPY. The maximum ratio jump measures changes in the ratio of cached to fresh adjusted prices between adjacent common dates. Yahoo returned no fresh WBD series, so its original history through September 4 is retained. The [partial-year checks](partial.csv) compare complete common dates, stale marking, zero recovery and a last-price settlement. Neither settlement is an assertion about the real WBD outcome. Through December 11, equal-weight return ranged from 5.35% under zero recovery to 6.31% with last-price settlement. WBD affected no held positions in the concentrated tests.
+
+| Jan 2–Dec 11, 2026 · diagnostic only | Period return | Drawdown |
+|---|---:|---:|
+| Reference momentum | 62.3% | −46.6% |
+| Five positive leaders | 46.1% | −61.9% |
+| SPY trend brake | 27.0% | −61.9% |
+| Fixed 70% | 36.4% | −48.0% |
+| Volatility target | 12.7% | −22.3% |
+| SPY | 3.4% | −11.4% |
+
+The [artificial exit test](shock.csv) schedules a zero-recovery exit of a randomly chosen held security in 2008, 2012, 2016, 2020 and 2024. It removes subsequent bars for that annual run after the decision, settles at zero the next session and permits reallocation at subsequent signals. Median five-seed growth fell from 26.7% to 19.4% for five leaders, from 19.3% to 14.7% with the 30% reserve, from 15.8% to 11.2% with volatility targeting and from 10.2% to 10.0% for equal weight. This is a deliberately severe scenario, not an estimate of real failure rates. Annual resets can reintroduce a shocked name the following year.
+
+## Reproduce
+
+Use Python with the training extra and the original round-one research snapshot including EFA and EEM. Run from the project root. The snapshot and research caches are ignored by Git. Data availability, revised prices, CPU numerics and timing of new snapshots can change results. Network access is used only for supplemental Yahoo fetches. Generate the selection before running the audit. Reruns replace generated output files.
+
+```bash
+python3 -m tools.rank_study
+python3 -m tools.rank_replay
+python3 -m tools.grid_study
+python3 -c 'from tools.grid_study import evaluate, compute, pool_run; pool_run(evaluate, range(2007,2026)); pool_run(compute, range(2020,2026))'
+python3 -m tools.grid_report
+python3 -m tools.selection_risk
+python3 -m tools.horizon_study
+python3 -m tools.order_study
+python3 -m tools.concentration
+python3 -m tools.carry_study
+python3 -m tools.brake_study
+python3 -m algotrading --db data/research/round2/extra.db market add-symbol IEF --asset-type etf
+python3 -m algotrading --db data/research/round2/extra.db market add-symbol TIP --asset-type etf
+python3 -m algotrading --db data/research/round2/extra.db market sync --symbols IEF TIP SHY --from 2004-01-01 --to 2026-11-30
+python3 -m tools.etf_study
+python3 -m tools.quote_audit
+python3 -m tools.exit_study
+```
+
+For an isolated app-level check use `python3 -m algotrading backtest run market-brake --symbols @liquid100 --from 2025-01-01 --to 2025-12-31 --check-only`. Use the Strategy Lab presets for automatic Yahoo history checks. Backtest risk and cost estimates assume whole adjusted units, zero interest and daily observations. All experimental settings should be evaluated prospectively before any decision to use real money.
