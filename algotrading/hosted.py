@@ -182,6 +182,8 @@ def validate_work(path, body, handler):
             if len(selected) > 2000:
                 raise Rejected(422, "Hosted backtests are limited to 2000 symbols")
             symbols = set(selected + [body.get("benchmark") or "SPY"])
+            if body.get("strategy") == "market-brake":
+                symbols.add("SPY")
             # Replay loads pre-start history too; bound actual input rows, not just window length.
             with handler.database.connect() as conn:
                 count = conn.execute(

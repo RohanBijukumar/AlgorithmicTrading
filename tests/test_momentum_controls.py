@@ -94,3 +94,47 @@ class ControlTests(unittest.TestCase):
                 {"lookback_days": 8, "skip_days": 1, "rebalance_days": 2, "positive_only": 1},
             )
             self.assertFalse(db.get_trades(db.get_portfolio(r.portfolio_name)["id"]))
+
+    def test_brake_requires_spy_and_preserves_normal_reserve(self):
+        from datetime import timedelta
+
+        from test_backtest import _bar
+
+        from algotrading.engine import preflight
+
+        with tempfile.TemporaryDirectory() as tmp:
+            db = seeded_backtest_db(Path(tmp))
+            b = BacktestService(db)
+            start = date(2024, 1, 15)
+            end = date(2024, 2, 10)
+            params = {
+                "lookback_days": 8,
+                "skip_days": 2,
+                "market_window": 5,
+                "top_n": 1,
+                "rebalance_days": 1,
+                "cash_reserve_pct": 15,
+                "weak_cash_pct": 50,
+            }
+            events = []
+            b.run("market-brake", ["AAPL"], start, end, 10000, params, "MSFT", events.append)
+            self.assertEqual(
+                {e["cash_reserve_pct"] for e in events if e["type"] == "market_regime"}, {15}
+            )
+            db.insert_market_bars(
+                [_bar("SPY", date(2024, 1, 2) + timedelta(days=i), 400 - i) for i in range(60)]
+            )
+            events = []
+            run = b.run("market-brake", ["AAPL"], start, end, 10000, params, "MSFT", events.append)
+            self.assertEqual(
+                {e["cash_reserve_pct"] for e in events if e["type"] == "market_regime"}, {50}
+            )
+            trade = db.get_trades(db.get_portfolio(run.portfolio_name)["id"])[0]
+            self.assertLessEqual(-trade.cash_impact, 5000)
+            with db.transaction() as conn:
+                conn.execute("DELETE FROM market_bars WHERE symbol='SPY'")
+            checked = preflight(b, "market-brake", ["AAPL"], start, end, 10000, params)
+            self.assertFalse(checked["ready"])
+            self.assertIn("SPY", checked["reference_error"])
+            with self.assertRaisesRegex(LookupError, "SPY"):
+                b.run("market-brake", ["AAPL"], start, end, 10000, params)

@@ -984,6 +984,8 @@ function loadStudy(key) {
     reserve: ["buffered-momentum", {...leaders, positive_only: 1, cash_reserve_pct: 30}],
     target: ["risk-momentum", {...leaders, volatility_days: 63, volatility_target_pct: 20}],
     trend: ["multi-horizon-trend", {}],
+    brake: ["market-brake", {}],
+    balanced: ["equal-weight", {symbols:"SPY TLT GLD"}],
     reference: ["momentum", {}]
   }[key];
   setStrategy(id, true, {...common,...params});
@@ -1068,10 +1070,10 @@ async function checkSelection() {
     await prepareActivity(payload);
   let result = await post("/api/backtests/preflight", payload);
   const from = new Date(payload.from + "T12:00:00Z");
-  const lookback = Math.max(result.parameters.lookback_days || result.parameters.long_window || 0, result.parameters.volatility_days || 0);
+  const lookback = Math.max(result.parameters.lookback_days || result.parameters.long_window || 0, result.parameters.volatility_days || 0, result.parameters.market_window || 0);
   from.setUTCDate(from.getUTCDate() - Math.min(36525, lookback * 2));
   $("#preflight-result").textContent = "Checking cached prices and downloading missing history…";
-  const outcome = await ensurePrices([...result.requested_symbols, payload.benchmark], from.toISOString().slice(0, 10), payload.to, payload.symbols[0]?.startsWith("@"));
+  const outcome = await ensurePrices([...result.requested_symbols, ...(result.reference_symbols || []), payload.benchmark], from.toISOString().slice(0, 10), payload.to, payload.symbols[0]?.startsWith("@"));
   if (JSON.stringify(payload) !== JSON.stringify(backtestPayload())) {
     $("#preflight-result").textContent = "Settings changed. Check data again before running.";
     throw new Error($("#preflight-result").textContent);
@@ -1081,7 +1083,7 @@ async function checkSelection() {
     throw new Error($("#preflight-result").textContent);
   }
   // A queued background batch may have filled the gap while this check waited.
-  if (outcome.changed || result.missing_symbols.length || result.warmup_missing.length)
+  if (outcome.changed || result.reference_error || result.missing_symbols.length || result.warmup_missing.length)
     result = await post("/api/backtests/preflight", payload);
   $("#preflight-result").innerHTML = '<div class="notice ' + (result.ready ? "" : "error") + '">' + result.symbols.length + " of " + result.requested_symbols.length + " selected symbols have data in this window." + (result.missing_symbols.length ? (result.ranking ? " Missing prices block this fixed basket: " : " Excluded: ") + esc(result.missing_symbols.join(", ")) : "") + '</div>';
   if (result.ranking) {
@@ -1098,9 +1100,7 @@ async function checkSelection() {
       preview.after(note);
     }
   }
-  if (payload.strategy === "multi-horizon-trend" && result.symbols.join() === "SHY") {
-    throw new Error("At least one non-reserve asset must have prices.");
-  }
+  if (result.reference_error) throw new Error(result.reference_error);
   if (!result.ready && result.symbols.length && !(result.ranking && result.missing_symbols.length)) $("#preflight-result").innerHTML += '<p class="notice error">Choose at least two trading sessions for next-open execution.</p>';
   if (result.warmup_missing.length) $("#preflight-result").innerHTML += '<p class="notice">' + result.warmup_missing.length + ' symbols need more pre-start history to trade immediately.</p>';
   if (result.missing_symbols.length || result.warmup_missing.length) {
@@ -1398,7 +1398,7 @@ function bindActions() {
         const form = $("#sync-form");
         form.elements.symbols.value = check.requested_symbols.join(" ");
         const from = new Date(payload.from + "T12:00:00Z");
-        from.setUTCDate(from.getUTCDate() - Math.max(370, (Math.max(check.parameters.lookback_days || check.parameters.long_window || 0, check.parameters.volatility_days || 0)) * 2));
+        from.setUTCDate(from.getUTCDate() - Math.max(370, (Math.max(check.parameters.lookback_days || check.parameters.long_window || 0, check.parameters.volatility_days || 0, check.parameters.market_window || 0)) * 2));
         form.elements.from.value = from.toISOString().slice(0, 10);
         form.elements.to.value = payload.to;
         form.elements.all.checked = false;

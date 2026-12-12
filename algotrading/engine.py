@@ -65,6 +65,19 @@ def preflight(service, strategy_name, symbols, start, end, starting_cash=100000,
         )
     if missing:
         warnings.append(f"{len(missing)} selected symbols have no prices in this window.")
+    reference_error = None
+    if strategy_name == "market-brake":
+        reference = counts.get("SPY", {})
+        if (
+            not reference.get("test_sessions")
+            or reference.get("warmup_sessions", 0) + reference.get("test_sessions", 0)
+            < params["market_window"]
+        ):
+            reference_error = (
+                "The trend brake requires SPY prices and enough history for its moving average."
+            )
+        elif reference.get("warmup_sessions", 0) < params["market_window"] - 1:
+            warnings.append("The SPY trend brake will wait for complete moving-average history.")
     if strategy_name == "multi-horizon-trend":
         if "SHY" in available:
             warnings.append(
@@ -75,8 +88,10 @@ def preflight(service, strategy_name, symbols, start, end, starting_cash=100000,
                 "Unused trend allocations stay in cash because SHY is absent or unpriced."
             )
         if available == ["SHY"]:
-            ready = False
-            warnings.append("At least one non-reserve asset must have prices.")
+            reference_error = "At least one non-reserve asset must have prices."
+    if reference_error:
+        ready = False
+        warnings.append(reference_error)
     if ranking:
         if "metric" in ranking:
             warnings.append(
@@ -119,6 +134,8 @@ def preflight(service, strategy_name, symbols, start, end, starting_cash=100000,
         )
     return {
         "ready": ready,
+        "reference_error": reference_error,
+        "reference_symbols": ["SPY"] if strategy_name == "market-brake" else [],
         "ranking": ranking,
         "requested_symbols": selected,
         "symbols": available,
@@ -146,8 +163,8 @@ def run_backtest(
 
     service.db.initialize()
     check = preflight(service, strategy_name, symbols, start, end, starting_cash, parameters)
-    if strategy_name == "multi-horizon-trend" and check["symbols"] == ["SHY"]:
-        raise LookupError("At least one non-reserve asset must have prices.")
+    if check["reference_error"]:
+        raise LookupError(check["reference_error"])
     if check["ranking"] and check["missing_symbols"]:
         raise LookupError(
             "Missing prices for ranked members: " + ", ".join(check["missing_symbols"])
@@ -164,7 +181,11 @@ def run_backtest(
     selected = check["symbols"]
     benchmark_symbol = benchmark_symbol.strip().upper()
     clock_start = perf_counter()
-    window = MarketWindow(service.db, list(dict.fromkeys(selected + [benchmark_symbol])), end)
+    window = MarketWindow(
+        service.db,
+        list(dict.fromkeys(selected + [benchmark_symbol] + check["reference_symbols"])),
+        end,
+    )
     if _strategy_model_names(strategy_name):
         from .walk_forward import audit_registry, load_registry
 
@@ -281,6 +302,10 @@ def run_backtest(
         pending = strategy.generate_orders(context) if index < len(dates) - 1 else []
     if cancelled and cancelled():
         raise BacktestCancelled("Backtest cancelled")
+    if strategy_name == "market-brake" and strategy.skipped:
+        warnings.append(
+            f"Skipped {strategy.skipped} rebalance decisions because SPY history was incomplete."
+        )
     if stale:
         warnings.append(
             f"Held symbols marked at previous available prices on missing sessions: {', '.join(sorted(stale))}. These marks may understate losses or drawdowns."

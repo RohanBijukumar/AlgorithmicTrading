@@ -21,6 +21,8 @@ PARAMETERS = {
     "risk_free_rate": (float, 0, 1),
     "skip_days": (int, 0, 252),
     "rank_buffer": (int, 0, 1000),
+    "market_window": (int, 2, 2520),
+    "weak_cash_pct": (float, 0, 95),
     "positive_only": (int, 0, 1),
     "volatility_days": (int, 2, 2520),
     "volatility_target_pct": (float, 0.1, 100),
@@ -49,6 +51,20 @@ CATALOG = {
             "top_n": 10,
             "rank_buffer": 5,
             "positive_only": 0,
+        },
+    ),
+    "market-brake": (
+        "SPY trend brake",
+        "Experimental",
+        {
+            "lookback_days": 189,
+            "skip_days": 21,
+            "top_n": 5,
+            "rebalance_days": 10,
+            "rank_buffer": 5,
+            "positive_only": 1,
+            "market_window": 200,
+            "weak_cash_pct": 50.0,
         },
     ),
     "risk-momentum": (
@@ -185,11 +201,18 @@ def validate_parameters(strategy, parameters=None):
         raise ValueError("Three-horizon trend needs at least four lookback sessions")
     if strategy == "moving-average" and result["short_window"] >= result["long_window"]:
         raise ValueError("moving-average requires short_window < long_window")
-    for key in ("positive_only", "rank_buffer", "volatility_days", "volatility_target_pct"):
+    for key in (
+        "market_window",
+        "weak_cash_pct",
+        "positive_only",
+        "rank_buffer",
+        "volatility_days",
+        "volatility_target_pct",
+    ):
         if key in result and key not in CATALOG[strategy][2]:
             raise ValueError(f"{key} is not supported by {strategy}")
     if (
-        strategy in ("dual-momentum", "buffered-momentum", "risk-momentum")
+        strategy in ("dual-momentum", "buffered-momentum", "risk-momentum", "market-brake")
         and result["skip_days"] >= result["lookback_days"]
     ):
         raise ValueError("skip_days must be less than lookback_days")

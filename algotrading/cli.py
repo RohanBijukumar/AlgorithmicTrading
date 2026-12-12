@@ -220,6 +220,10 @@ def _backtest_commands(subparsers: argparse._SubParsersAction) -> None:
     run.add_argument("--lookback-days", type=int)
     run.add_argument("--rebalance-days", type=int)
     run.add_argument("--top-n", type=int)
+    run.add_argument("--market-window", type=int, help="SPY moving average sessions")
+    run.add_argument(
+        "--weak-cash-pct", type=float, help="minimum cash reserve percent below the SPY average"
+    )
     run.add_argument(
         "--positive-only",
         type=int,

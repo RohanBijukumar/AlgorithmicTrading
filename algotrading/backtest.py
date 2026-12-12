@@ -254,6 +254,42 @@ class BufferedMomentum(Strategy):
         return _weighted_orders(context, {s: scale / n for s in selected})
 
 
+class MarketBrake(BufferedMomentum):
+    name = "market-brake"
+    description = (
+        "Rank momentum with an exit buffer. At each rebalance, raise the cash reserve "
+        "if SPY is below its moving average. Skip decisions without complete SPY history."
+    )
+
+    def __init__(self):
+        self.skipped = 0
+
+    def generate_orders(self, context):
+        p = context.parameters
+        if not _is_rebalance_date(context, p["lookback_days"], p["rebalance_days"]):
+            return []
+        window = p["market_window"]
+        spy = _symbol_bars_ending_on(context.db, "SPY", context.start, context.current_date)
+        if len(spy) < window:
+            self.skipped += 1
+            return []
+        weak = _bar_price(spy[-1]) < _average_price(spy[-window:])
+        reserve = max(p["cash_reserve_pct"], p["weak_cash_pct"]) if weak else p["cash_reserve_pct"]
+        # The fill-time cash check must enforce the signal's reserve as well.
+        active = {**p, "cash_reserve_pct": reserve}
+        context.portfolio.parameters = active
+        _emit(
+            context.progress,
+            {
+                "type": "market_regime",
+                "date": str(context.current_date),
+                "cash_reserve_pct": reserve,
+                "message": f"{context.current_date} SPY {'below' if weak else 'at or above'} {window}-session average · {reserve:g}% reserve",
+            },
+        )
+        return super().generate_orders(replace(context, parameters=active))
+
+
 class RiskMomentum(BufferedMomentum):
     name = "risk-momentum"
     description = (
@@ -830,6 +866,7 @@ STRATEGIES: dict[str, Strategy] = {
         MovingAverageCrossoverStrategy(),
         MomentumStrategy(),
         BufferedMomentum(),
+        MarketBrake(),
         RiskMomentum(),
         MeanReversionStrategy(),
         LowVolatilityStrategy(),
