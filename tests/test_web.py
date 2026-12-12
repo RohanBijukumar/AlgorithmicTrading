@@ -7,6 +7,7 @@ from pathlib import Path
 
 from test_backtest import seeded_backtest_db
 
+from algotrading.backtest import STRATEGIES
 from algotrading.jobs import JobStore
 from algotrading.web import AppHandler, _shares
 
@@ -27,7 +28,13 @@ class WebTests(unittest.TestCase):
         self.handler._handle_get("/api/overview", {})
         self.assertEqual(self.responses[-1]["covered_symbols"], 4)
         self.handler._handle_get("/api/backtests/strategies", {})
-        self.assertEqual(len(self.responses[-1]["catalog"]), 17)
+        catalog = self.responses[-1]["catalog"]
+        self.assertCountEqual([r["id"] for r in catalog], STRATEGIES.keys())
+        by_id = {r["id"]: r["defaults"] for r in catalog}
+        self.assertEqual(by_id["market-brake"]["market_window"], 200)
+        self.assertEqual(by_id["buffered-momentum"]["positive_only"], 0)
+        self.assertEqual(by_id["risk-momentum"]["volatility_days"], 42)
+        self.assertEqual(by_id["multi-horizon-trend"]["symbols"], "SPY TLT GLD SHY")
         self.handler._handle_get("/api/market/coverage", {})
         self.assertTrue(
             any(
