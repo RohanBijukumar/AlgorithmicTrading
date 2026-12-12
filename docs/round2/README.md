@@ -10,3 +10,16 @@
 4. A distribution of good outcomes matters more than the single highest return. Maintain a prospective paper trial as the next gate. Historical grid search cannot establish live profitability or reconstruct missing delistings.
 
 Current checkpoint — protocol fixed, new tests pending.
+
+## Checkpoint 1 · 1,520 networks and 2,736 portfolio replays
+
+Each year's stock ranker uses a new cross-section every 21 sessions. The target is next-open to following-rebalance-open return rank, centered in [−1,1]. A label must mature within that year. The final incomplete rows still get traded, but do not enter training or accuracy metrics. We standardize nine signal-date features across eligible stocks. The original seven technical features are joined by 126- and 252-session returns (zero if unavailable). Training years 1996–2000 have only 47–49 eligible stocks. Subsequent annual cohorts use 100. This coverage change complicates comparisons between history lengths.
+
+Each seed (7, 19, 42, 71, 113) trains an independent single-output tanh network. The light profile uses dropout 0.10, weight decay 0.01 and learning rate 0.01. The strong profile uses 0.35, 0.10 and 0.005. AdamW minimizes mean squared rank error for up to 40 epochs with six-epoch patience. Each matched control shuffles training targets within date while keeping validation outcomes intact. Signals across seeds and configurations are averaged before ranking, without selecting winners.
+
+| Equal blend of all 40 networks per year | 2007–2025 growth | Drawdown | Mean rank correlation | 2020–25 growth |
+|---|---:|---:|---:|---:|
+| Actual labels | 10.37% | −66.31% | −0.0085 | 15.96% |
+| Shuffled training labels | 7.05% | −68.68% | −0.0054 | 17.22% |
+
+True targets beat shuffled targets on compound growth in 32 of 40 matched pairs but only 17 of 40 on rank correlation. These are correlated comparisons. The pooled ranker lost to the shuffled control during the later audit. Its turnover was about 17 times equity annually. Keep the production registry unchanged. [All fits](training.csv) · [Portfolios and rank accuracy](networks.csv)
