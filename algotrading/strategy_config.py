@@ -20,6 +20,9 @@ PARAMETERS = {
     "rebalance_tolerance_pct": (float, 0, 20),
     "risk_free_rate": (float, 0, 1),
     "skip_days": (int, 0, 252),
+    "rank_buffer": (int, 0, 1000),
+    "volatility_days": (int, 2, 2520),
+    "volatility_target_pct": (float, 0.1, 100),
 }
 
 CATALOG = {
@@ -34,6 +37,30 @@ CATALOG = {
         "Relative momentum",
         "Momentum",
         {"lookback_days": 126, "rebalance_days": 21, "top_n": 10},
+    ),
+    "buffered-momentum": (
+        "Buffered momentum",
+        "Experimental",
+        {
+            "lookback_days": 126,
+            "skip_days": 21,
+            "rebalance_days": 21,
+            "top_n": 10,
+            "rank_buffer": 5,
+        },
+    ),
+    "risk-momentum": (
+        "Volatility-targeted momentum",
+        "Experimental",
+        {
+            "lookback_days": 126,
+            "skip_days": 21,
+            "rebalance_days": 21,
+            "top_n": 10,
+            "rank_buffer": 5,
+            "volatility_days": 42,
+            "volatility_target_pct": 15.0,
+        },
     ),
     "mean-reversion": (
         "Short-term reversal",
@@ -149,7 +176,13 @@ def validate_parameters(strategy, parameters=None):
         result[key] = kind(numeric)
     if strategy == "moving-average" and result["short_window"] >= result["long_window"]:
         raise ValueError("moving-average requires short_window < long_window")
-    if strategy == "dual-momentum" and result["skip_days"] >= result["lookback_days"]:
+    for key in ("rank_buffer", "volatility_days", "volatility_target_pct"):
+        if key in result and key not in CATALOG[strategy][2]:
+            raise ValueError(f"{key} is not supported by {strategy}")
+    if (
+        strategy in ("dual-momentum", "buffered-momentum", "risk-momentum")
+        and result["skip_days"] >= result["lookback_days"]
+    ):
         raise ValueError("skip_days must be less than lookback_days")
     if (
         strategy

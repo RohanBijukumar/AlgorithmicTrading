@@ -201,6 +201,67 @@ class MomentumStrategy(Strategy):
         return _target_equal_weight_orders(narrowed)
 
 
+def retained_leaders(ranking, held, count, buffer):
+    """Retain incumbents inside the wider exit rank and fill vacancies by entry rank."""
+    keep = [s for s in ranking[: count + buffer] if s in held][:count]
+    kept = set(keep)
+    return keep + [s for s in ranking[:count] if s not in kept][: count - len(keep)]
+
+
+def volatility_scale(series, target_pct):
+    """Estimate equal-weight portfolio volatility from simultaneous daily returns."""
+    if not series:
+        return 0.0
+    daily = [sum(row) / len(row) for row in zip(*series, strict=True)]
+    annual = _stddev(daily) * 252**0.5
+    return min(1.0, target_pct / (100 * annual)) if annual else 1.0
+
+
+class BufferedMomentum(Strategy):
+    name = "buffered-momentum"
+    description = (
+        "Skip the newest sessions when ranking returns. Keep holdings within "
+        "the position count plus the exit buffer. Vacant slots stay in cash."
+    )
+
+    def generate_orders(self, context):
+        p = context.parameters
+        lookback, skip, n = p["lookback_days"], p["skip_days"], p["top_n"]
+        risk = p.get("volatility_days", 0)
+        if not _is_rebalance_date(context, lookback, p["rebalance_days"]):
+            return []
+        ranked = []
+        history = {}
+        for s in context.symbols:
+            bars = _symbol_bars_ending_on(context.db, s, context.start, context.current_date)
+            if len(bars) <= max(lookback, risk):
+                continue
+            score = _bar_price(bars[-1 - skip]) / _bar_price(bars[-1 - lookback]) - 1
+            if risk and score <= 0:
+                continue
+            history[s] = bars
+            ranked.append((score, s))
+        held = context.portfolio.state(
+            context.portfolio_name, through=context.current_date
+        ).holdings
+        selected = retained_leaders(
+            [s for _, s in sorted(ranked, reverse=True)], held, n, p["rank_buffer"]
+        )
+        scale = 1.0
+        if risk:
+            returns = [_returns(history[s][-risk - 1 :]) for s in selected]
+            scale = volatility_scale(returns, p["volatility_target_pct"])
+        return _weighted_orders(context, {s: scale / n for s in selected})
+
+
+class RiskMomentum(BufferedMomentum):
+    name = "risk-momentum"
+    description = (
+        "Hold positive momentum leaders with an exit buffer. Reduce exposure when "
+        "estimated basket volatility exceeds the annual target. No leverage or guaranteed loss limit."
+    )
+
+
 class MeanReversionStrategy(Strategy):
     name = "mean-reversion"
     description = "Rebalance into the worst N symbols by lookback return every N trading days."
@@ -737,6 +798,8 @@ STRATEGIES: dict[str, Strategy] = {
         EqualWeightStrategy(),
         MovingAverageCrossoverStrategy(),
         MomentumStrategy(),
+        BufferedMomentum(),
+        RiskMomentum(),
         MeanReversionStrategy(),
         LowVolatilityStrategy(),
         BreakoutStrategy(),

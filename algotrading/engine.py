@@ -53,7 +53,9 @@ def preflight(service, strategy_name, symbols, start, end, starting_cash=100000,
     warnings = []
     if available and not ready:
         warnings.append("At least two trading sessions are required for next-open execution.")
-    lookback = params.get("lookback_days", params.get("long_window", 0))
+    lookback = max(
+        params.get("lookback_days", params.get("long_window", 0)), params.get("volatility_days", 0)
+    )
     warmup_missing = [s for s in available if counts[s]["warmup_sessions"] < lookback]
     if warmup_missing:
         warnings.append(

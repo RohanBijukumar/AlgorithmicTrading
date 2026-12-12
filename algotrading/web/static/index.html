@@ -138,6 +138,9 @@
               <label data-param="lookback_days">Lookback<input name="lookback_days" type="number" min="1" title="Historical sessions in the signal"></label>
               <label data-param="rebalance_days">Rebalance<input name="rebalance_days" type="number" min="1" title="Sessions between allocation decisions"></label>
               <label data-param="top_n">Positions<input name="top_n" type="number" min="1" title="Maximum number of selected assets"></label>
+              <label data-param="rank_buffer">Extra ranks before exit<input name="rank_buffer" type="number" min="0" max="1000" title="With 10 positions and 5 extra ranks, a holding can stay through rank 15"></label>
+              <label data-param="volatility_days">Risk window (sessions)<input name="volatility_days" type="number" min="2" max="2520" title="Number of recent daily returns used to estimate basket volatility"></label>
+              <label data-param="volatility_target_pct">Annual volatility target (%)<input name="volatility_target_pct" type="number" min="0.1" max="100" step="any" title="Scales exposure down above this estimate. Losses can exceed the target."></label>
               <label data-param="skip_days">Skip recent<input name="skip_days" type="number" min="0" title="Recent sessions excluded from momentum ranking"></label>
               <label data-param="short_window">Fast average<input name="short_window" type="number" min="1" title="Fast moving-average sessions"></label>
               <label data-param="long_window">Slow average<input name="long_window" type="number" min="2" title="Slow moving-average sessions"></label>

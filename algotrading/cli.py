@@ -220,6 +220,15 @@ def _backtest_commands(subparsers: argparse._SubParsersAction) -> None:
     run.add_argument("--lookback-days", type=int)
     run.add_argument("--rebalance-days", type=int)
     run.add_argument("--top-n", type=int)
+    run.add_argument(
+        "--rank-buffer", type=int, help="extra ranks allowed before replacing holdings"
+    )
+    run.add_argument(
+        "--volatility-days", type=int, help="daily returns used to estimate basket risk"
+    )
+    run.add_argument(
+        "--volatility-target-pct", type=float, help="target annual volatility in percent"
+    )
     run.add_argument("--sector-count", type=int)
     run.add_argument("--research-interval-days", type=int)
     run.add_argument("--agent-max-researches", type=int)
@@ -243,9 +252,7 @@ def _backtest_commands(subparsers: argparse._SubParsersAction) -> None:
         "--risk-free-rate", type=float, help="annual risk-free rate for risk ratios, e.g. 0.04"
     )
     run.add_argument("--seed", type=int, help="reproducible hybrid initialization (default: 42)")
-    run.add_argument(
-        "--skip-days", type=int, help="recent sessions omitted from dual-momentum ranking"
-    )
+    run.add_argument("--skip-days", type=int, help="recent sessions omitted from momentum ranking")
     run.add_argument(
         "--daily-progress", action="store_true", help="print daily values when redirecting output"
     )

@@ -1051,7 +1051,7 @@ async function checkSelection() {
     await prepareActivity(payload);
   let result = await post("/api/backtests/preflight", payload);
   const from = new Date(payload.from + "T12:00:00Z");
-  const lookback = result.parameters.lookback_days || result.parameters.long_window || 0;
+  const lookback = Math.max(result.parameters.lookback_days || result.parameters.long_window || 0, result.parameters.volatility_days || 0);
   from.setUTCDate(from.getUTCDate() - Math.min(36525, lookback * 2));
   $("#preflight-result").textContent = "Checking cached prices and downloading missing history…";
   const outcome = await ensurePrices([...result.requested_symbols, payload.benchmark], from.toISOString().slice(0, 10), payload.to, payload.symbols[0]?.startsWith("@"));
@@ -1378,7 +1378,7 @@ function bindActions() {
         const form = $("#sync-form");
         form.elements.symbols.value = check.requested_symbols.join(" ");
         const from = new Date(payload.from + "T12:00:00Z");
-        from.setUTCDate(from.getUTCDate() - Math.max(370, (check.parameters.lookback_days || check.parameters.long_window || 0) * 2));
+        from.setUTCDate(from.getUTCDate() - Math.max(370, (Math.max(check.parameters.lookback_days || check.parameters.long_window || 0, check.parameters.volatility_days || 0)) * 2));
         form.elements.from.value = from.toISOString().slice(0, 10);
         form.elements.to.value = payload.to;
         form.elements.all.checked = false;

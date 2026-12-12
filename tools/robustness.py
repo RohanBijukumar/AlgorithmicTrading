@@ -251,6 +251,7 @@ def evaluate_year(year):
     rules = {
         rule: etfs.get(rule, ["SPY"] if rule in SINGLE else stocks)
         for rule in (*CATALOG, "stock-hold", "monthly-trend")
+        if rule not in {"buffered-momentum", "risk-momentum"}  # Preserve the first study roster.
     }
     rules.update({"equal:" + key: basket for key, basket in etfs.items()})
     results = []
