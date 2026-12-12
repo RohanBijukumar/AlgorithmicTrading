@@ -75,6 +75,7 @@ class PrivateJobs(JobStore):
 class Workspace:
     def __init__(self, registry, user):
         self.database = registry.database(user)
+        self.database.initialize()
         self.backtests = PrivateJobs(registry, user["subject"])
         self.sync = PrivateJobs(registry, user["subject"])
 
@@ -177,7 +178,7 @@ def validate_work(path, body, handler):
             if len(handler.backtests._resolve_symbols(symbols)) > 100:
                 raise Rejected(422, "Hosted sync is limited to 100 symbols per request")
         else:
-            selected = handler.backtests._resolve_symbols(supplied)
+            selected, _ = handler.backtests.resolve_selection(supplied, start, end)
             if len(selected) > 2000:
                 raise Rejected(422, "Hosted backtests are limited to 2000 symbols")
             symbols = set(selected + [body.get("benchmark") or "SPY"])

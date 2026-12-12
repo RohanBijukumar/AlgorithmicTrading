@@ -40,7 +40,14 @@ class MarketService:
 
                 raise BacktestCancelled("Market sync cancelled")
             try:
-                symbol = self.db.require_symbol(raw_symbol)
+                symbol = normalize_symbol(raw_symbol)
+                symbol_row = (
+                    self.db.historical_symbol(symbol)
+                    if starts is not None
+                    else self.db.get_symbol(symbol)
+                )
+                if not symbol_row:
+                    raise ValueError(f"unsupported symbol: {symbol}")
             except ValueError as exc:
                 if not continue_on_error:
                     raise
@@ -49,7 +56,6 @@ class MarketService:
                     progress({"symbol": raw_symbol, "status": "failed", "message": str(exc)})
                 continue
             start = starts[symbol] if starts is not None else default_start
-            symbol_row = self.db.get_symbol(symbol)
             provider_symbol = symbol_row["provider_symbol"] if symbol_row else None
             if progress:
                 progress({"symbol": symbol, "status": "started", "message": f"syncing {symbol}"})

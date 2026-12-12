@@ -32,7 +32,20 @@ def seed_market(registry, subject, source):
                 ):
                     raise ValueError("Market seeding requires a new, empty workspace")
                 # Deliberate allowlist: never copy portfolios, trades, runs or research decisions.
-                for table in ("symbols", "market_bars", "market_cap_snapshot"):
+                for table in (
+                    "symbols",
+                    "market_bars",
+                    "market_cap_snapshot",
+                    "cap_history",
+                    "listing_periods",
+                ):
+                    if (
+                        table in ("cap_history", "listing_periods")
+                        and not src.execute(
+                            "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)
+                        ).fetchone()
+                    ):
+                        continue
                     columns = [r[1] for r in dst.execute(f"PRAGMA table_info({table})")]
                     names = ",".join('"' + name + '"' for name in columns)
                     rows = src.execute(f"SELECT {names} FROM {table}")

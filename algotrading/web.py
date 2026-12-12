@@ -107,6 +107,10 @@ class AppHandler(BaseHTTPRequestHandler):
             self._json({"symbols": [_row(row) for row in rows]})
         elif path == "/api/market/coverage":
             self._json({"symbols": self.database.coverage_report()})
+        elif path == "/api/market/caps/history":
+            from .market_caps import MarketCapService
+
+            self._json({"snapshots": MarketCapService(self.database).history_dates()})
         elif path == "/api/market/caps":
             from .market_caps import MarketCapService
 
@@ -191,7 +195,11 @@ class AppHandler(BaseHTTPRequestHandler):
             self._json({"error": "not found"}, HTTPStatus.NOT_FOUND)
 
     def _handle_post(self, path: str, body: dict) -> None:
-        if path == "/api/market/caps/refresh":
+        if path == "/api/market/caps/import":
+            from .market_caps import MarketCapService
+
+            self._json(MarketCapService(self.database).import_history(body))
+        elif path == "/api/market/caps/refresh":
             from .market_caps import MarketCapService
 
             self._json(MarketCapService(self.database).refresh())
@@ -278,6 +286,10 @@ class AppHandler(BaseHTTPRequestHandler):
             if path.endswith("/preflight"):
                 self._json(check)
                 return
+            if check["ranking"] and check["missing_symbols"]:
+                raise ValueError(
+                    "Missing prices for ranked members: " + ", ".join(check["missing_symbols"])
+                )
             if not check["ready"] and check["symbols"]:
                 raise ValueError(
                     "At least two trading sessions are required for next-open execution."

@@ -23,7 +23,15 @@ class MarketWindow:
         self.dates = {}
         self.calendars = {}
         self.contiguous_starts = {}
-        with db.read_snapshot():
+        with db.read_snapshot() as conn:
+            self.listings = {
+                r["symbol"]: (
+                    date.fromisoformat(r["listed_on"]) if r["listed_on"] else None,
+                    date.fromisoformat(r["exit_on"]) if r["exit_on"] else None,
+                    r["exit_price"],
+                )
+                for r in conn.execute("SELECT * FROM listing_periods")
+            }
             for symbol in symbols:
                 self.reload(symbol)
 
@@ -31,7 +39,10 @@ class MarketWindow:
         return getattr(self.source, name)
 
     def reload(self, symbol):
-        bars = self.source.get_bars(symbol, date.min, self.end)
+        listed, exit_on, _ = self.listings.get(symbol, (None, None, None))
+        bars = self.source.get_bars(symbol, listed or date.min, self.end)
+        if exit_on:
+            bars = [bar for bar in bars if bar.trading_date < exit_on]
         self.series[symbol] = bars
         self.dates[symbol] = [bar.trading_date for bar in bars]
         self.calendars.clear()

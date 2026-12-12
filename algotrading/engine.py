@@ -24,7 +24,7 @@ def preflight(service, strategy_name, symbols, start, end, starting_cash=100000,
     if not isfinite(starting_cash) or starting_cash <= 0:
         raise ValueError("starting cash must be positive and finite")
     params = validate_parameters(strategy_name, parameters)
-    selected = service._resolve_symbols(symbols)
+    selected, ranking = service.resolve_selection(symbols, start, end)
     if not selected:
         raise ValueError("select at least one active symbol")
     if strategy_name == "moving-average" and len(selected) != 1:
@@ -36,7 +36,10 @@ def preflight(service, strategy_name, symbols, start, end, starting_cash=100000,
             for r in conn.execute(
                 """SELECT symbol, SUM(trading_date < ?) AS warmup_sessions,
             SUM(trading_date BETWEEN ? AND ?) AS test_sessions, MAX(trading_date) AS last_session
-            FROM market_bars WHERE provider='yahoo' AND interval='1d' AND trading_date<=?
+            FROM market_bars LEFT JOIN listing_periods USING(symbol)
+            WHERE provider='yahoo' AND interval='1d' AND trading_date<=?
+              AND (listed_on IS NULL OR trading_date>=listed_on)
+              AND (exit_on IS NULL OR trading_date<exit_on)
             GROUP BY symbol""",
                 (str(start), str(start), str(end), str(end)),
             )
@@ -57,16 +60,20 @@ def preflight(service, strategy_name, symbols, start, end, starting_cash=100000,
             f"{len(warmup_missing)} symbols lack {lookback} pre-start warm-up sessions; their signals will wait for sufficient contiguous history."
         )
     if missing:
+        warnings.append(f"{len(missing)} selected symbols have no prices in this window.")
+    if ranking:
         warnings.append(
-            f"{len(missing)} selected symbols have no data in this window and will be excluded."
+            f"{ranking['selector']} fixed at the start using {ranking['as_of']} USD market caps ({ranking['source']}). No replacements."
         )
-    if any(str(s).upper().startswith("@TOP") for s in symbols):
+        if missing:
+            ready = False
+            warnings.append(
+                "Cannot run the complete starting basket until every member has prices."
+            )
+    else:
         warnings.append(
-            "Top selectors use today's Nasdaq USD market caps among active companies, not point-in-time historical constituents. Missing caps are excluded."
+            "Coverage depends on the available listings and may have survivorship bias."
         )
-    warnings.append(
-        "The current symbol universe has survivorship bias; historical membership and delisting proceeds are not modeled."
-    )
     warnings.append(
         "Adjusted-price simulation: share counts are normalized units. Dividends and splits are embedded in prices, not posted as cash or share events."
     )
@@ -88,6 +95,7 @@ def preflight(service, strategy_name, symbols, start, end, starting_cash=100000,
         )
     return {
         "ready": ready,
+        "ranking": ranking,
         "requested_symbols": selected,
         "symbols": available,
         "missing_symbols": missing,
@@ -114,6 +122,10 @@ def run_backtest(
 
     service.db.initialize()
     check = preflight(service, strategy_name, symbols, start, end, starting_cash, parameters)
+    if check["ranking"] and check["missing_symbols"]:
+        raise LookupError(
+            "Missing prices for ranked members: " + ", ".join(check["missing_symbols"])
+        )
     if not check["ready"] and check["symbols"]:
         raise LookupError(
             "at least two stored trading sessions are required for next-open execution"
@@ -133,6 +145,11 @@ def run_backtest(
         window.neural_registry = load_registry() or {}
         window.neural_audit = audit_registry(window.neural_registry)
     dates = window.trading_dates(start, end, symbols=selected)
+    exits = {}
+    for symbol, (listed, exit_on, price) in window.listings.items():
+        if symbol in selected and exit_on and start <= exit_on <= end:
+            exits.setdefault(exit_on, []).append((symbol, price))
+    dates = sorted(set(dates).union(exits))
     if len(dates) < 2:
         raise LookupError(
             "at least two stored trading sessions are required for next-open execution"
@@ -179,6 +196,9 @@ def run_backtest(
                 else f"No neural fold for {current.year}; no neural selections until an eligible fold"
             )
             emit({"type": "model_fold", "date": str(current), "message": message})
+        for symbol, price in exits.get(current, []):
+            if broker.settle_exit(symbol, current, price):
+                warnings.append(f"{current}: {symbol} exited at {price:g} USD per adjusted unit.")
         broker.execute(pending, current, emit)
         valuation = broker.value(name, current)
         for symbol in broker.ledger.holdings:
@@ -298,10 +318,10 @@ def run_backtest(
     }
     if _strategy_model_names(strategy_name):
         summary["model_artifacts"] = [window.neural_audit]
-    if any(str(s).upper().startswith("@TOP") for s in symbols):
-        from .market_caps import MarketCapService
-
-        summary["market_cap_snapshot"] = MarketCapService(service.db).status()
+    if check["ranking"]:
+        summary["market_cap_snapshot"] = check["ranking"]
+    if symbols and str(symbols[0]).upper().startswith("@"):
+        summary["selector"] = symbols[0]
     with service.db.transaction():
         if cancelled and cancelled():
             raise BacktestCancelled("Backtest cancelled")

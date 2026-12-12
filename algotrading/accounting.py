@@ -28,8 +28,13 @@ class Ledger:
     def apply(self, trade) -> None:
         if isinstance(trade.shares, bool) or not isinstance(trade.shares, int) or trade.shares <= 0:
             raise ValueError("shares must be a positive integer")
-        if not isfinite(trade.execution_price) or trade.execution_price <= 0:
-            raise ValueError("execution price must be positive and finite")
+        # A confirmed cancellation of equity can settle a position for zero.
+        if (
+            not isfinite(trade.execution_price)
+            or trade.execution_price < 0
+            or (trade.execution_price == 0 and (trade.side != "sell" or trade.cash_impact != 0))
+        ):
+            raise ValueError("invalid execution or settlement price")
         if not isfinite(trade.cash_impact):
             raise ValueError("cash impact must be finite")
         position = self.holdings.get(trade.symbol, Position(0, 0.0))

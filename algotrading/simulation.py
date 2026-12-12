@@ -56,6 +56,27 @@ class SimulationBroker:
             {s: p.shares * prices[s] for s, p in self.ledger.holdings.items()},
         )
 
+    def settle_exit(self, symbol, day, price):
+        position = self.ledger.holdings.get(symbol)
+        if not position:
+            return False
+        trade = Trade(
+            len(self.trades) + 1,
+            self.portfolio_id,
+            symbol,
+            "sell",
+            position.shares,
+            day,
+            price,
+            position.shares * price,
+            utc_now(),
+            0,
+            0,
+        )
+        self.ledger.apply(trade)
+        self.trades.append(trade)
+        return True
+
     def execute(self, orders, execution_date, progress=None):
         for order in sorted(orders, key=lambda o: o.side == "buy"):
             if order.shares <= 0:

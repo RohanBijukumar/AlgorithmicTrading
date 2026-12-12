@@ -791,6 +791,26 @@ class BacktestService:
             for key, value in CATALOG.items()
         ]
 
+    def resolve_selection(self, symbols, start, end):
+        from .market_caps import MarketCapService
+
+        normalized = [normalize_symbol(symbol) for symbol in symbols]
+        if len(normalized) == 1 and re.fullmatch(r"@TOP[0-9]+", normalized[0]):
+            return MarketCapService(self.db).historical(int(normalized[0][4:]), start)
+        if len(normalized) == 1 and normalized[0] in UNIVERSE_KEYWORDS:
+            with self.db.connect() as conn:
+                rows = conn.execute(
+                    """
+                    SELECT s.symbol FROM symbols s LEFT JOIN listing_periods l USING(symbol)
+                    WHERE (s.active=1 OR l.symbol IS NOT NULL)
+                      AND (l.listed_on IS NULL OR l.listed_on<=?)
+                      AND (l.exit_on IS NULL OR l.exit_on>?) ORDER BY s.symbol
+                """,
+                    (str(end), str(start)),
+                ).fetchall()
+            return [r[0] for r in rows], None
+        return self._resolve_symbols(symbols), None
+
     def _resolve_symbols(self, symbols: list[str]) -> list[str]:
         normalized = [normalize_symbol(symbol) for symbol in symbols]
         if len(normalized) == 1 and normalized[0] in UNIVERSE_KEYWORDS:

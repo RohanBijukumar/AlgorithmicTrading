@@ -110,6 +110,19 @@ class Database:
                     provider_as_of TEXT NOT NULL
                 );
 
+                CREATE TABLE IF NOT EXISTS cap_history (
+                    as_of TEXT NOT NULL, symbol TEXT NOT NULL, market_cap REAL NOT NULL,
+                    source TEXT NOT NULL, PRIMARY KEY(as_of, symbol)
+                );
+                CREATE INDEX IF NOT EXISTS idx_cap_history_symbol ON cap_history(symbol);
+                CREATE TABLE IF NOT EXISTS listing_periods (
+                    symbol TEXT PRIMARY KEY, listed_on TEXT, exit_on TEXT, exit_price REAL
+                );
+                INSERT OR IGNORE INTO cap_history
+                    SELECT substr(fetched_at,1,10), symbol, market_cap, 'Nasdaq retrieval'
+                    FROM market_cap_snapshot
+                    WHERE NOT EXISTS (SELECT 1 FROM cap_history);
+
                 CREATE INDEX IF NOT EXISTS idx_market_bars_symbol_date
                     ON market_bars(symbol, trading_date);
 
@@ -261,6 +274,17 @@ class Database:
             return conn.execute(
                 "SELECT * FROM symbols WHERE symbol = ? AND active = 1",
                 (normalized,),
+            ).fetchone()
+
+    def historical_symbol(self, symbol):
+        with self.connect() as conn:
+            return conn.execute(
+                """
+                SELECT * FROM symbols WHERE symbol=? AND (active=1 OR
+                EXISTS(SELECT 1 FROM listing_periods WHERE symbol=?) OR
+                EXISTS(SELECT 1 FROM cap_history WHERE symbol=?))
+            """,
+                (symbol, symbol, symbol),
             ).fetchone()
 
     def require_symbol(self, symbol: str) -> str:

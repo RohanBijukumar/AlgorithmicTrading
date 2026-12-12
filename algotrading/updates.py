@@ -71,6 +71,19 @@ def update_plan(db: Database, now: datetime, request: dict):
     else:
         start = date(target.year - 2, 1, 1)
 
+    if selected and request.get("historical") is True:
+        # Keep historical-only listings out of the user's active watchlist.
+        with db.connect() as conn:
+            conn.executemany(
+                """
+                INSERT OR IGNORE INTO symbols(symbol,provider_symbol,active)
+                SELECT ?,replace(?,'.','-'),0 WHERE EXISTS (
+                    SELECT 1 FROM cap_history WHERE symbol=?
+                )
+            """,
+                [(s, s, s) for s in selected],
+            )
+
     # Indexed boundary lookups avoid scanning millions of stored bars on every check.
     with db.read_snapshot() as conn:
         rows = conn.execute("""
@@ -83,6 +96,15 @@ def update_plan(db: Database, now: datetime, request: dict):
         """).fetchall()
         gaps = {}
         if selected:
+            if request.get("historical") is True:
+                for ticker in selected - {row["symbol"] for row in rows}:
+                    if db.historical_symbol(ticker):
+                        bounds = conn.execute(
+                            """SELECT MIN(trading_date),MAX(trading_date)
+                            FROM market_bars WHERE provider='yahoo' AND interval='1d' AND symbol=?""",
+                            (ticker,),
+                        ).fetchone()
+                        rows.append({"symbol": ticker, "first": bounds[0], "last": bounds[1]})
             unknown = selected - {row["symbol"] for row in rows}
             if unknown:
                 raise ValueError("Unknown or inactive symbols: " + ", ".join(sorted(unknown)))

@@ -90,6 +90,11 @@ def _market_commands(subparsers: argparse._SubParsersAction) -> None:
     coverage.set_defaults(handler=_handle_market_coverage)
     caps = subparsers.add_parser("cap-refresh", help="refresh current Nasdaq market-cap rankings")
     caps.set_defaults(handler=_handle_cap_refresh)
+    history = subparsers.add_parser(
+        "cap-import", help="import dated market caps and listing events"
+    )
+    history.add_argument("path", type=Path)
+    history.set_defaults(handler=_handle_cap_import)
     expand = subparsers.add_parser("expand", help="add a broad market-cap-ranked company universe")
     expand.add_argument("--count", type=int, default=1500)
     expand.add_argument(
@@ -535,6 +540,12 @@ def _handle_model_audit(args, market, portfolios, backtests):
     from .walk_forward import audit_registry
 
     print(json.dumps({"active": audit_registry(), "legacy_unused": audit_models()}, indent=2))
+
+
+def _handle_cap_import(args, market, portfolios, backtests):
+    from .market_caps import MarketCapService
+
+    print(json.dumps(MarketCapService(market.db).import_history(json.loads(args.path.read_text()))))
 
 
 def _handle_cap_refresh(args, market, portfolios, backtests):
