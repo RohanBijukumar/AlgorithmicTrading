@@ -64,7 +64,37 @@ def bounds(differences):
     return np.expm1(x.mean(axis=0) - cutoff * sigma), np.expm1(x.mean(axis=0) + cutoff * sigma)
 
 
+def dashboard(summary, paths):
+    from algotrading.strategy_config import CATALOG
+
+    labels = {k: v[0] for k, v in CATALOG.items()}
+    labels.update(
+        {
+            "buy-and-hold": "SPY buy & hold",
+            "stock-hold": "Stock basket hold",
+            "monthly-trend": "Monthly SPY trend",
+            "equal-weight": "Equal weight · stocks",
+            "equal:dual-momentum": "Equal · 7 ETFs",
+            "equal:time-series-momentum": "Equal · 5 ETFs",
+            "equal:inverse-volatility": "Equal · 3 ETFs",
+        }
+    )
+    target = DEST / "compare.html"
+    prefix, tail = target.read_text().split("/*RESULTS*/")
+    suffix = tail.split("/*END*/")[1]
+    payload = {r["rule"]: dict(r, name=labels[r["rule"]], path=paths[r["rule"]]) for r in summary}
+    target.write_text(
+        prefix
+        + "/*RESULTS*/"
+        + json.dumps(payload, allow_nan=False, separators=(",", ":"))
+        + "/*END*/"
+        + suffix
+    )
+
+
 def report():
+    paths = defaultdict(lambda: [[1, 0]])
+    peaks = defaultdict(lambda: 1.0)
     groups = defaultdict(list)
     annual = []
     coverage = []
@@ -87,6 +117,17 @@ def report():
             assert len(r["values"]) == len(obj["dates"])
             if y < 2026:
                 groups[r["rule"], r["case"], r["seed"]].append(r)
+                if r["case"] == "base":
+                    key = r["rule"]
+                    baseline = paths[key][-1][0]
+                    for i, v in enumerate(r["values"]):
+                        wealth = baseline * v / CAPITAL
+                        peaks[key] = max(wealth, peaks[key])
+                        if (
+                            i == len(obj["dates"]) - 1
+                            or obj["dates"][i][:7] != obj["dates"][i + 1][:7]
+                        ):
+                            paths[key].append([wealth, wealth / peaks[key] - 1])
             annual.append(
                 {
                     **{
@@ -162,6 +203,10 @@ def report():
                 },
             )
         )
+    for path in paths.values():
+        assert len(path) == 229
+        path[:] = [[round(v, 6), round(d, 6)] for v, d in path]
+    dashboard(summary, paths)
     write("summary.csv", summary)
     write("scenarios.csv", [dict(rule=r, case=c, seed=s, **v) for (r, c, s), v in results.items()])
     cont = json.loads((ROOT / "continuous.json").read_text())
