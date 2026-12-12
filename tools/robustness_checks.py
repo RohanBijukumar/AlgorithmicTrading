@@ -7,9 +7,9 @@ from concurrent.futures import ProcessPoolExecutor
 from datetime import date, timedelta
 
 from algotrading.activity import rank_activity
+from algotrading.backtest import _agentic_research_score, _weighted_orders
 from algotrading.training import _fingerprint, _fit, build_samples, split_samples
 from tools.robustness import NEURAL, ROOT, SEEDS, SNAPSHOT, Database, MarketWindow, RecentDB, replay
-from tools.robustness_report import stats, write
 
 
 class PreSupplement(Database):
@@ -107,7 +107,59 @@ def discovery_order(year):
     return rows
 
 
+class RankedDiscovery:
+    """Quarterly full cross-section. Keep any unfilled slots in cash."""
+
+    def generate_orders(self, context):
+        days = context.db.trading_dates(context.start, context.current_date, context.symbols)
+        if (len(days) - 1) % context.parameters["research_interval_days"]:
+            return []
+        scores = []
+        lookback = context.parameters["lookback_days"]
+        for symbol in context.symbols:
+            bars = context.db.contiguous_bars(symbol, context.current_date)
+            if len(bars) <= lookback:
+                continue
+            score = _agentic_research_score(bars, lookback)
+            if score > 0:
+                scores.append((-score, symbol))
+        n = context.parameters["top_n"]
+        return _weighted_orders(context, {s: 1 / n for _, s in sorted(scores)[:n]})
+
+
+def ranked_discovery(year):
+    db = RecentDB(year)
+    stocks = json.loads((ROOT / f"year-{year}.json").read_text())["stocks"]
+    window = MarketWindow(db, stocks + ["SPY"], date(year, 12, 31))
+    dates = window.trading_dates(date(year, 1, 1), date(year, 12, 31), ["SPY"])
+    rows = []
+    reference = None
+    for case in ("base", "cost", "delay", "friction"):
+        for seed in SEEDS if case in ("base", "friction") else [42]:
+            order = random.Random(f"{seed}:{year}").sample(stocks, len(stocks))
+            r = replay(
+                window,
+                dates,
+                order,
+                "agentic-research",
+                case,
+                seed,
+                {},
+                overrides={"max_position_pct": 20},
+                strategy_override=RankedDiscovery(),
+            )
+            if case == "base":
+                if reference is None:
+                    reference = r["values"]
+                if r["values"] != reference:
+                    raise AssertionError("Ranking depends on input order")
+            rows.append((f"{case}-{seed}", "ranked-discovery", r))
+    return rows
+
+
 def aggregate(fn):
+    from tools.robustness_report import stats, write
+
     groups = defaultdict(list)
     with ProcessPoolExecutor(max_workers=3) as pool:
         for rows in pool.map(fn, range(2007, 2025 if fn == sensitivity else 2026)):
@@ -132,3 +184,4 @@ if __name__ == "__main__":
     aggregate(sensitivity)
     aggregate(null_replay)
     aggregate(discovery_order)
+    aggregate(ranked_discovery)

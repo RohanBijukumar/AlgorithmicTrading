@@ -118,7 +118,18 @@ def degrade(orders, day, seed):
     return fills, missed, partial
 
 
-def replay(window, dates, stocks, rule, case, seed, models, period=None, overrides=None):
+def replay(
+    window,
+    dates,
+    stocks,
+    rule,
+    case,
+    seed,
+    models,
+    period=None,
+    overrides=None,
+    strategy_override=None,
+):
     expensive = case in ("cost", "friction")
     lag = 2 if case in ("delay", "friction") else 1
     actual = (
@@ -128,7 +139,7 @@ def replay(window, dates, stocks, rule, case, seed, models, period=None, overrid
         if rule.startswith("equal:")
         else rule
     )
-    strategy = (
+    strategy = strategy_override or (
         MonthlyTrend(period or 200) if actual == "monthly-trend" else type(STRATEGIES[actual])()
     )
     params = validate_parameters(

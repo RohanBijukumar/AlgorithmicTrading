@@ -43,3 +43,25 @@ class StudyTests(unittest.TestCase):
         self.assertEqual(
             {s for case, s in scenarios("nn-pattern") if case == "refit"}, set(SEEDS) | {"shuffled"}
         )
+
+    def test_discovery_ranks_entire_list_and_breaks_ties_by_symbol(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        from tools.robustness_checks import RankedDiscovery
+
+        ctx = SimpleNamespace(
+            db=self.window,
+            start=self.start,
+            current_date=self.start,
+            symbols=["SPY", "AAPL"],
+            parameters={"research_interval_days": 63, "lookback_days": 2, "top_n": 1},
+        )
+        with (
+            patch.object(self.window, "contiguous_bars", return_value=[1, 2, 3]),
+            patch("tools.robustness_checks._agentic_research_score", return_value=1),
+            patch("tools.robustness_checks._weighted_orders", side_effect=lambda _, w: w),
+        ):
+            self.assertEqual(RankedDiscovery().generate_orders(ctx), {"AAPL": 1})
+            ctx.symbols.reverse()
+            self.assertEqual(RankedDiscovery().generate_orders(ctx), {"AAPL": 1})
