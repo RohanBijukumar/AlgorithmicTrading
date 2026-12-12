@@ -7,6 +7,9 @@ I have a cleaner, more user-friendly readme in the works, but for now, this is s
 
 A local research workspace for historical market data, simulated portfolios, and strategy backtesting. The web UI and CLI share the same SQLite database. No brokerage account, cloud service, or paid API is required. This is a simulator, not a live execution system.
 
+[**Strategy evaluation and paper-trading plan**](docs/robustness/README.md) · [Interactive comparison](docs/robustness/compare.html)
+The 2007–2025 study compares every strategy against matched controls, with five seeds, delayed and incomplete fills, and shuffled neural labels. Relative momentum and three-ETF allocation warrant prospective tests. No strategy established a reliable excess return.
+
 For invited remote users, follow the separate [secure hosting setup](docs/hosting.md).
 Hosted mode adds managed login with required MFA, explicitly provisioned private
 workspaces, and operator account/backup tools. Cloudflare Access and identity-provider
