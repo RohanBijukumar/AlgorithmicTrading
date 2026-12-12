@@ -50,7 +50,7 @@ def ranks(values):
     ) / max(1, len(values) - 1)
 
 
-def panel(year):
+def panel(year, horizon=21):
     w, days, stocks = universe(year)
     blocks = []
     for i in range(0, len(days), 21):
@@ -77,11 +77,11 @@ def panel(year):
         x = np.clip((x - x.mean(0)) / x.std(0).clip(0.00001), -4, 4)
         # Labels never alter membership or feature scaling at the signal date.
         y = np.full(len(symbols), np.nan)
-        if i + 22 < len(days):
-            w.frontier = days[i + 22]
+        if i + 1 + horizon < len(days):
+            w.frontier = days[i + 1 + horizon]
             for j, s in enumerate(symbols):
-                bars = w.get_bars(s, days[i + 1], days[i + 22])
-                if len(bars) == 22:
+                bars = w.get_bars(s, days[i + 1], days[i + 1 + horizon])
+                if len(bars) == 1 + horizon:
                     a, b = bars[0], bars[-1]
                     y[j] = (b.open * adjusted_price(b) / b.close) / (
                         a.open * adjusted_price(a) / a.close

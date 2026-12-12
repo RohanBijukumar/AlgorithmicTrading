@@ -70,3 +70,32 @@ The [328 continuous replays](allocation.csv) cover four ETF baskets, multiple sc
 For SPY, TLT and GLD, allocate one third of each equal-weight sleeve for each positive 63-, 126- and 252-session return. The unallocated fraction goes to SHY. With 21-session rebalancing, growth was 6.99% and drawdown was 11.88%, versus 8.77% and 22.92% for simple equal weighting. Median combined growth was 6.1%. Moving the schedule by 7 or 14 sessions produced 6.7% and 6.8%. SHY is a traded bond fund and can lose money. Equal risk contribution using covariance shrunk 25% toward its diagonal offered little beyond inverse volatility for the same core basket. Expanding the asset list did not consistently improve growth.
 
 Next checks — carry holdings and real account size across January resets, remove the most influential names jointly as a deliberately adverse diagnostic and test a trend-based exposure brake. Treat these as follow-up experiments only.
+
+## Checkpoint 5 · Accounts carried across years
+
+The [138 continuous tests](carry.csv) keep positions, capital and existing orders. Every January starts a fresh annual basket and signal schedule. Previous holdings must be sold through the broker, and a new decision supersedes any outstanding intent. The SPY comparison retargets SPY every 21 sessions. The brake variant starts from the five positive leaders without a reserve, then holds half in cash when SPY closes below its 200-session mean at a rebalance.
+
+| Rule at $100,000 | Growth | Drawdown | Guarded growth | Growth excluding 10 influential stocks |
+|---|---:|---:|---:|---:|
+| Equal stock weight | 11.4% | −56.1% | 10.2% | 10.6% |
+| Original momentum | 17.7% | −58.5% | 13.5% | 13.1% |
+| Five positive leaders | 28.4% | −53.2% | 23.5% | 15.9% |
+| Fixed 70% | 20.4% | −40.2% | 18.5% | 11.9% |
+| Volatility target | 17.4% | −37.1% | 14.4% | 9.6% |
+| SPY trend brake | 26.5% | −41.4% | 22.0% | 14.2% |
+
+Guarded growth uses median results across five execution seeds with a 2% adverse limit, 0.1% daily volume budget, higher costs and three opening attempts. The brake's median guarded result was 21.1% at $10,000 and 23.2% at $1 million. Base and guarded runs are separate from exclusions. The omitted names were selected in hindsight for their adverse effect on the five-leader strategy. They demonstrate concentration sensitivity. No actual survivor-free returns are implied.
+
+## Checkpoint 6 · Selecting winners and changing neural horizons
+
+An [exhaustive split diagnostic](selection-risk.csv) compares 48,620 ways of choosing nine years out of 18 with the remaining nine. Select maximum log growth, then measure rank in the complement. The 600-way winner ranked below the median in 15.5% of splits for 2007–24 and 12.6% for 2008–25. This is a diagnostic for picking raw growth winners, a different selection rule from the frozen neighborhood contest. The splits overlap, chronology is mixed, correlated momentum rules dominate, and a high relative rank need not beat passive returns. These fractions are not probabilities of profitable live trading.
+
+In a separate [horizon test](horizons.csv) five-year training windows and five seeds compared strong 8-unit and light 24-unit rank networks, ridge regression, within-date shuffles and plain 126-session momentum. The model target and rebalance cadence changed together. Longer forward labels overlap during fitting and stay within each year. Incomplete year-end labels are omitted from correlation scores even though signals can still trade. The 21-session variant repeats two round-two neural settings as a cross-check.
+
+| Holding horizon | 8-unit NN | 24-unit NN | Ridge | Momentum |
+|---|---:|---:|---:|---:|
+| 21 sessions | 10.8% | 10.0% | 13.7% | 17.2% |
+| 63 sessions | 6.4% | 8.1% | 11.2% | 15.1% |
+| 126 sessions | 7.0% | 7.9% | 13.1% | 18.9% |
+
+All six real-label neural ensembles had negative mean rank correlation. No horizon justified deploying a neural model. Counts are experiment runs, not independent observations.
