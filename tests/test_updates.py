@@ -52,6 +52,25 @@ class UpdateTests(unittest.TestCase):
         self.assertEqual(starts["QQQ"], date(2023, 12, 27))
         self.assertEqual(end, date(2024, 1, 4))
 
+    def test_competing_tab_waits_for_existing_job(self):
+        handler = object.__new__(AppHandler)
+        handler.database = self.db
+        handler.market_sync_jobs = JobStore(max_active=1)
+        running = handler.market_sync_jobs.create()
+        responses = []
+        handler._json = responses.append
+        handler._handle_post("/api/market/update", {})
+        self.assertEqual(responses, [{"wait_for": running}])
+
+    def test_deactivation_during_batch_does_not_abort_later_symbols(self):
+        self.db.deactivate_symbol("AAPL")
+        service = MarketService(self.db, self.provider)
+        counts = service.sync(
+            ["AAPL", "MSFT"], date(2024, 1, 2), date(2024, 1, 3), continue_on_error=True
+        )
+        self.assertEqual(counts, {"MSFT": 2})
+        self.assertIn("AAPL", service.errors)
+
     def test_retry_delay_and_requested_history(self):
         request = {"symbols": ["AAPL"], "from": "2023-01-01", "to": "2024-01-03"}
         starts, end, _ = update_plan(self.db, self.now, request)
@@ -62,6 +81,29 @@ class UpdateTests(unittest.TestCase):
         self.assertEqual(update_plan(self.db, self.now + timedelta(hours=3), request)[0], starts)
         with self.assertRaises(ValueError):
             update_plan(self.db, self.now, dict(request, symbols=["SPY"] * 101))
+
+    def test_interior_gap_and_narrow_retry_do_not_hide_missing_history(self):
+        now = self.now + timedelta(days=1)
+        result = self.provider.fetch_daily("SPY", date(2024, 1, 2), now.date())
+        self.db.insert_market_bars(result.bars)
+        aapl = [replace(bar, symbol="AAPL") for bar in result.bars]
+        self.db.insert_market_bars([aapl[0], replace(aapl[1], trading_date=now.date())])
+        request = {"symbols": ["AAPL"], "from": "2024-01-02", "to": "2024-01-04"}
+        recent = replace(result, symbol="AAPL", requested_start=now.date(), fetched_at=now)
+        self.db.record_fetch(recent)
+        self.assertEqual(update_plan(self.db, now, request)[0], {"AAPL": date(2024, 1, 3)})
+        self.db.insert_market_bars([aapl[1]])
+        self.assertFalse(update_plan(self.db, now, request)[0])
+
+    def test_update_rejects_malformed_or_inactive_symbols(self):
+        self.db.deactivate_symbol("SPY")
+        for symbols in [["SPY"], [123], ["A" * 33], [""]]:
+            with self.subTest(symbols=symbols), self.assertRaises(ValueError):
+                update_plan(
+                    self.db,
+                    self.now,
+                    {"symbols": symbols, "from": "2024-01-02", "to": "2024-01-03"},
+                )
 
     def test_batched_catchup_and_deactivation(self):
         service = MarketService(self.db, self.provider)

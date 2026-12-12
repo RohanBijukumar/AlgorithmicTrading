@@ -9,8 +9,13 @@ from uuid import uuid4
 class JobStore:
     def __init__(self, max_active=2):
         self.lock = Lock()
+        self.submission_lock = Lock()
         self.jobs = {}
         self.max_active = max_active
+
+    def running_id(self):
+        with self.lock:
+            return next((key for key, job in self.jobs.items() if job["status"] == "running"), None)
 
     def create(self, total=0):
         with self.lock:

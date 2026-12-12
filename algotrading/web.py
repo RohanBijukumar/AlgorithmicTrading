@@ -211,19 +211,26 @@ class AppHandler(BaseHTTPRequestHandler):
             )
             self._json({"symbol": symbol})
         elif path == "/api/market/update":
-            starts, end, remaining = update_plan(self.database, utc_now(), body)
-            job_id = None
-            if starts:
-                job_id = self.market_sync_jobs.create(total=len(starts))
-                params = {"from": str(min(starts.values())), "to": str(end), "force": True}
-                self._submit_job(
-                    self.market_sync_jobs,
-                    self._run_market_sync_job,
-                    job_id,
-                    list(starts),
-                    params,
-                    starts,
-                )
+            # Concurrent tabs must re-plan against the completed download, rather
+            # than submit the same stale range or drop their own requested symbols.
+            with self.market_sync_jobs.submission_lock:
+                running = self.market_sync_jobs.running_id()
+                if running:
+                    self._json({"wait_for": running})
+                    return
+                starts, end, remaining = update_plan(self.database, utc_now(), body)
+                job_id = None
+                if starts:
+                    job_id = self.market_sync_jobs.create(total=len(starts))
+                    params = {"from": str(min(starts.values())), "to": str(end), "force": True}
+                    self._submit_job(
+                        self.market_sync_jobs,
+                        self._run_market_sync_job,
+                        job_id,
+                        list(starts),
+                        params,
+                        starts,
+                    )
             self._json({"job_id": job_id, "remaining": remaining, "through": str(end)})
         elif path == "/api/market/sync":
             symbols = (
@@ -234,7 +241,8 @@ class AppHandler(BaseHTTPRequestHandler):
             if _date(body["from"]) > _date(body["to"]):
                 raise ValueError("start date must be on or before end date")
             symbols = self.backtests._resolve_symbols(symbols)
-            job_id = self.market_sync_jobs.create(total=len(symbols))
+            with self.market_sync_jobs.submission_lock:
+                job_id = self.market_sync_jobs.create(total=len(symbols))
             self._submit_job(
                 self.market_sync_jobs, self._run_market_sync_job, job_id, symbols, body
             )

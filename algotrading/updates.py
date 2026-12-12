@@ -18,14 +18,46 @@ def daily_target(now: datetime) -> date:
     return day
 
 
+def _missing_sessions(conn, selected, start, end):
+    """Find gaps even if the first and last prices bracket the requested dates."""
+
+    def sessions(symbol):
+        return {
+            row[0]
+            for row in conn.execute(
+                """SELECT trading_date FROM market_bars WHERE symbol=? AND provider='yahoo'
+               AND interval='1d' AND trading_date BETWEEN ? AND ?""",
+                (symbol, str(start), str(end)),
+            )
+        }
+
+    # Use observed US sessions, including a second series in case SPY itself has a gap.
+    reference = sessions("SPY") | sessions("QQQ")
+    missing = {}
+    for symbol in selected:
+        dates = sessions(symbol)
+        if not dates:
+            missing[symbol] = start
+        elif gap := reference - dates:
+            missing[symbol] = date.fromisoformat(min(gap))
+    return missing
+
+
 def update_plan(db: Database, now: datetime, request: dict):
     """Return a per-symbol start, common end and count waiting for another batch."""
+    if not isinstance(request, dict):
+        raise ValueError("Expected a JSON object")
+    now = now.astimezone(UTC)
     target = daily_target(now)
     selected = None
     if request:
         symbols = request.get("symbols")
         if not isinstance(symbols, list) or not 1 <= len(symbols) <= 100:
             raise ValueError("Select 1–100 symbols per update")
+        if any(not isinstance(s, str) or len(s) > 32 for s in symbols):
+            raise ValueError("Invalid symbol")
+        if not all(isinstance(request.get(key), str) for key in ("from", "to")):
+            raise ValueError("Specify both update dates")
         selected = {normalize_symbol(s) for s in symbols}
         start = date.fromisoformat(request["from"])
         end = date.fromisoformat(request["to"])
@@ -40,7 +72,7 @@ def update_plan(db: Database, now: datetime, request: dict):
         start = date(target.year - 2, 1, 1)
 
     # Indexed boundary lookups avoid scanning millions of stored bars on every check.
-    with db.connect() as conn:
+    with db.read_snapshot() as conn:
         rows = conn.execute("""
             SELECT s.symbol,
               (SELECT trading_date FROM market_bars WHERE symbol=s.symbol
@@ -49,12 +81,18 @@ def update_plan(db: Database, now: datetime, request: dict):
                AND provider='yahoo' AND interval='1d' ORDER BY trading_date DESC LIMIT 1) AS last
             FROM symbols s WHERE active=1 ORDER BY s.symbol
         """).fetchall()
+        gaps = {}
+        if selected:
+            unknown = selected - {row["symbol"] for row in rows}
+            if unknown:
+                raise ValueError("Unknown or inactive symbols: " + ", ".join(sorted(unknown)))
+            gaps = _missing_sessions(conn, selected, start, target)
         recent = conn.execute(
             """
             SELECT symbol, requested_start FROM provider_fetches
-            WHERE provider='yahoo' AND requested_end >= ? AND fetched_at >= ?
+            WHERE provider='yahoo' AND requested_end >= ? AND fetched_at BETWEEN ? AND ?
         """,
-            (target.isoformat(), (now - timedelta(hours=2)).isoformat()),
+            (target.isoformat(), (now - timedelta(hours=2)).isoformat(), now.isoformat()),
         ).fetchall()
     attempted = {}
     for row in recent:
@@ -73,10 +111,16 @@ def update_plan(db: Database, now: datetime, request: dict):
         # Explicit requests can extend either boundary. Background work only tails
         # existing series, overlapping a week to pick up recent provider revisions.
         backfill = selected is not None and first and start < first
-        if last and last >= target and not backfill:
+        if last and last >= target and not backfill and symbol not in gaps:
             continue
-        since = start if not last or backfill else last - timedelta(days=7)
-        if symbol in attempted and (not backfill or attempted[symbol] <= since.isoformat()):
+        if not last or backfill:
+            since = start
+        elif last >= target:
+            since = gaps[symbol]
+        else:
+            since = last - timedelta(days=min(7, last.toordinal() - 1))
+            since = min(since, gaps.get(symbol, since))
+        if symbol in attempted and attempted[symbol] <= since.isoformat():
             continue
         pending[symbol] = since
 

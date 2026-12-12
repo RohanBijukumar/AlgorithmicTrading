@@ -39,7 +39,15 @@ class MarketService:
                 from .simulation import BacktestCancelled
 
                 raise BacktestCancelled("Market sync cancelled")
-            symbol = self.db.require_symbol(raw_symbol)
+            try:
+                symbol = self.db.require_symbol(raw_symbol)
+            except ValueError as exc:
+                if not continue_on_error:
+                    raise
+                self.errors[raw_symbol] = str(exc)
+                if progress:
+                    progress({"symbol": raw_symbol, "status": "failed", "message": str(exc)})
+                continue
             start = starts[symbol] if starts is not None else default_start
             symbol_row = self.db.get_symbol(symbol)
             provider_symbol = symbol_row["provider_symbol"] if symbol_row else None

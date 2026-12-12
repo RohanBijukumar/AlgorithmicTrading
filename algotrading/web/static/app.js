@@ -26,7 +26,10 @@ const state = {
   marketMetric: "price",
   backtestJob: null,
   syncJob: null,
-  loadedPortfolio: 0
+  loadedPortfolio: 0,
+  chartRequest: 0,
+  reportRequest: 0,
+  overviewRequest: 0
 };
 const PALETTE = ["#75dca9", "#80b7ee", "#edbe6c", "#ee899b", "#c2a4ef", "#88d6dc", "#cbd280", "#e6a978", "#a2a9b4", "#e574d0", "#63aa91", "#b79f72"];
 const METRICS = {
@@ -180,7 +183,7 @@ async function confirmDelete(message) {
 }
 
 function navigate(view, refresh = true) {
-  if (!names[view]) view = "overview";
+  if (!Object.hasOwn(names, view)) view = "overview";
   state.view = view;
   $$(".view").forEach(el => el.classList.toggle("active", el.id === "view-" + view));
   $$(".nav-tab").forEach(el => {
@@ -266,7 +269,9 @@ function table(key, rows, render, sort = null) {
   decorate();
 }
 async function loadOverview() {
+  const request = ++state.overviewRequest;
   const data = await api("/api/overview");
+  if (request !== state.overviewRequest) return;
   state.overview = data;
   $("#ov-symbols").textContent = data.symbols.toLocaleString();
   $("#ov-covered").textContent = data.covered_symbols + " with stored data";
@@ -278,6 +283,7 @@ async function loadOverview() {
   $("#recent-runs").innerHTML = data.recent_runs.map(r => '<button class="recent-run" data-report="' + r.id + '" title="Open run ' + r.id + '"><span><strong>' + esc(strategyName(r.strategy_name)) + '</strong><small>#' + r.id + ' / ' + r.start_date + ' to ' + r.end_date + '</small></span><strong class="' + sign(r.result_summary.total_return) + '">' + pct(r.result_summary.total_return) + '</strong></button>').join("") || '<p class="muted">No saved backtests</p>';
   if (data.recent_runs.length) {
     const report = await api("/api/backtests/" + data.recent_runs[0].id + "/report");
+    if (request !== state.overviewRequest) return;
     const link = $("#latest-link");
     link.dataset.report = report.run.id;
     link.textContent = strategyName(report.run.strategy_name) + " · Run #" + report.run.id + " ↗";
@@ -395,7 +401,17 @@ function ensurePrices(symbols, from, to) {
     try {
       do {
         const body = symbols ? {symbols: requested.splice(0, 100), from, to} : {};
-        const reply = await post("/api/market/update", body);
+        let reply = await post("/api/market/update", body);
+        while (reply.wait_for) {
+          updateStatus("Another tab is downloading prices. Waiting for coverage…");
+          let job;
+          do {
+            await sleep(1500);
+            ({job} = await api("/api/market-sync-jobs/" + reply.wait_for + "?after=" + (job?.cursor || 0)));
+          } while (job.status === "running");
+          changed = true;
+          reply = await post("/api/market/update", body);
+        }
         remaining = reply.remaining;
         if (!reply.job_id) continue;
         changed = true;
@@ -493,7 +509,7 @@ async function watchSync(id, automatic = false) {
         }
         return job;
       }
-      await sleep(700);
+      await sleep(state.hosted ? 1200 : 700);
     }
   } finally {
     if (terminal || automatic) {
@@ -532,6 +548,7 @@ async function loadBars(symbols, from, to, metric = "price") {
   if (!symbols.length) symbols = ["SPY"];
   if (symbols.length > 12) throw new Error("Plot up to 12 symbols at once.");
   if (from > to) throw new Error("Chart start date must be before its end.");
+  const request = ++state.chartRequest;
   state.marketMetric = metric;
   $("#chart-title").textContent = symbols.join(" + ") + " / " + METRICS[metric];
   $("#bar-count").textContent = "Loading...";
@@ -550,6 +567,7 @@ async function loadBars(symbols, from, to, metric = "price") {
       bars: withRsi(bars)
     };
   }));
+  if (request !== state.chartRequest) return;
   state.bars = results.filter(r => r.status === "fulfilled").map(r => r.value);
   const failures = results.filter(r => r.status === "rejected");
   if (failures.length) toast(failures.map(r => r.reason.message).join("; "));
@@ -964,6 +982,10 @@ async function checkData() {
   from.setUTCDate(from.getUTCDate() - Math.min(36525, lookback * 2));
   $("#preflight-result").textContent = "Checking cached prices and downloading missing history…";
   const outcome = await ensurePrices([...result.requested_symbols, payload.benchmark], from.toISOString().slice(0, 10), payload.to);
+  if (JSON.stringify(payload) !== JSON.stringify(backtestPayload())) {
+    $("#preflight-result").textContent = "Settings changed. Check data again before running.";
+    throw new Error($("#preflight-result").textContent);
+  }
   if (outcome === false) {
     $("#preflight-result").textContent = "Price update interrupted. Check the Market activity log.";
     throw new Error($("#preflight-result").textContent);
@@ -972,6 +994,7 @@ async function checkData() {
   if (outcome.changed || result.missing_symbols.length || result.warmup_missing.length)
     result = await post("/api/backtests/preflight", payload);
   $("#preflight-result").innerHTML = '<div class="notice ' + (result.ready ? "" : "error") + '">' + result.symbols.length + " of " + result.requested_symbols.length + " selected symbols have data in this window." + (result.missing_symbols.length ? " Excluded: " + esc(result.missing_symbols.join(", ")) : "") + '</div>';
+  if (!result.ready && result.symbols.length) $("#preflight-result").innerHTML += '<p class="notice error">Choose at least two trading sessions for next-open execution.</p>';
   if (result.warmup_missing.length) $("#preflight-result").innerHTML += '<p class="notice">' + result.warmup_missing.length + ' symbols need more pre-start history to trade immediately.</p>';
   if (result.missing_symbols.length || result.warmup_missing.length) {
     $("#preflight-result").innerHTML += '<button type="button" class="subtle-button" data-sync-selection="true" title="Open data sync with this universe and a warm-up buffer">' + icon("download") + 'Prepare data sync</button>';
@@ -989,7 +1012,11 @@ async function runBacktest(event) {
     let checked;
     try {
       checked = await checkData();
-      if (!checked.ready) throw new Error("No prices available for these dates. Check the selected symbols and date range.");
+      if (JSON.stringify(payload) !== JSON.stringify(backtestPayload()))
+        throw new Error("Settings changed during the data check. Run again with the new settings.");
+      if (!checked.ready) throw new Error(checked.symbols.length ?
+        "Choose at least two trading sessions for next-open execution." :
+        "No prices available for these dates. Check the selected symbols and date range.");
     } catch (error) {
       $("#bt-status").textContent = "Needs attention";
       throw error;
@@ -1074,7 +1101,7 @@ async function watchBacktest(id) {
         }
         break;
       }
-      await sleep(450);
+      await sleep(state.hosted ? 1000 : 450);
     }
   } catch (error) {
     $("#bt-status").textContent = terminal ? "Failed" : "Connection interrupted";
@@ -1094,9 +1121,13 @@ async function loadRuns() {
     backtests
   } = await api("/api/backtests?limit=500");
   state.runs = backtests;
+  if (state.report && !backtests.some(r => r.id === state.report.run.id)) clearReport();
   const ids = new Set(backtests.map(r => r.id));
   for (const id of state.selectedRuns)
-    if (!ids.has(id)) state.selectedRuns.delete(id);
+    if (!ids.has(id)) {
+      state.selectedRuns.delete(id);
+      clearComparison();
+    }
   renderRuns();
 }
 
@@ -1109,13 +1140,29 @@ function renderRuns() {
     return '<tr><td><input type="checkbox" data-compare="' + r.id + '" ' + (state.selectedRuns.has(r.id) ? "checked" : "") + ' title="Compare run ' + r.id + '" aria-label="Compare run ' + r.id + '"></td><td><button class="symbol-button" data-report="' + r.id + '" title="Open report">#' + r.id + '</button></td><td><button class="symbol-button" data-report="' + r.id + '" title="Open performance report">' + esc(strategyName(r.strategy_name)) + '</button><small>' + esc(s.engine_version || "Legacy execution") + '</small></td><td>' + r.start_date + '<small>to ' + r.end_date + '</small></td><td class="' + sign(s.total_return) + '">' + pct(s.total_return) + '</td><td class="' + sign(s.max_drawdown) + '">' + pct(s.max_drawdown) + '</td><td>' + fixed(s.sharpe) + '</td><td>' + (s.trades_executed || 0) + '</td><td><button class="table-button danger" data-delete-run="' + r.id + '" title="Delete run summary" aria-label="Delete run summary">' + icon("trash-2") + '</button></td></tr>';
   });
 }
+function clearComparison() {
+  $("#comparison").hidden = true;
+  state.charts.delete("#comparison-chart");
+}
+
+function clearReport() {
+  ++state.reportRequest;
+  state.report = null;
+  $("#run-report").hidden = true;
+  state.charts.delete("#report-chart");
+}
+
 async function openReport(id) {
+  clearReport();
+  const request = state.reportRequest;
   navigate("runs", false);
   await loadRuns();
-  $("#run-report").hidden = false;
+  if (request !== state.reportRequest) return;
   $("#report-chart").innerHTML = '<div class="chart-empty">Loading...</div>';
   state.charts.delete("#report-chart");
   const report = await api("/api/backtests/" + id + "/report");
+  if (request !== state.reportRequest) return;
+  $("#run-report").hidden = false;
   state.report = report;
   renderReport();
   $("#run-report").scrollIntoView({
@@ -1178,11 +1225,13 @@ async function compareRuns() {
   const ids = [...state.selectedRuns];
   if (ids.length < 2 || ids.length > 4) throw new Error("Select two to four runs to compare.");
   const reports = await Promise.all(ids.map(id => api("/api/backtests/" + id + "/report")));
+  if (ids.length !== state.selectedRuns.size || ids.some(id => !state.selectedRuns.has(id))) return;
   const first = reports[0].run;
   if (reports.some(r => r.run.start_date !== first.start_date || r.run.end_date !== first.end_date)) throw new Error("Choose runs with the same start and end dates for a fair comparison.");
   if (reports.some(r => !r.equity.length)) throw new Error("One selected run has no portfolio history.");
   if (reports.some(r => r.run.result_summary.engine_version !== first.result_summary.engine_version)) throw new Error("Legacy and current execution models differ. Rerun legacy tests before comparing.");
-  const common = reports[0].equity.map(p => p.date).filter(d => reports.every(r => r.equity.some(p => p.date === d)));
+  const calendars = reports.slice(1).map(r => new Set(r.equity.map(p => p.date)));
+  const common = reports[0].equity.map(p => p.date).filter(d => calendars.every(days => days.has(d)));
   if (common.length < 2) throw new Error("The selected runs need overlapping trading sessions.");
   const dates = new Set(common);
   $("#comparison").hidden = false;
@@ -1294,11 +1343,7 @@ function bindActions() {
         await api("/api/backtests/" + el.dataset.deleteRun, {
           method: "DELETE"
         });
-        if (state.report?.run.id === Number(el.dataset.deleteRun)) {
-          $("#run-report").hidden = true;
-          state.report = null;
-          state.charts.delete("#report-chart");
-        }
+        if (!state.report || state.report.run.id === Number(el.dataset.deleteRun)) clearReport();
         await loadRuns();
         return;
       }
@@ -1308,7 +1353,10 @@ function bindActions() {
           method: "DELETE"
         });
         if (state.selectedPortfolio === el.dataset.deletePortfolio) {
+          ++state.loadedPortfolio;
           state.selectedPortfolio = "";
+          $("#selected-portfolio").textContent = "None selected";
+          for (const form of ["#trade-form", "#valuation-form"]) $(form).elements.portfolio.value = "";
           state.holdings = [];
           state.trades = [];
           renderHoldings();
@@ -1317,7 +1365,7 @@ function bindActions() {
           state.charts.delete("#portfolio-value-chart");
           $("#portfolio-value-chart").innerHTML = '<div class="chart-empty">Select a portfolio</div>';
         }
-        await loadPortfolios();
+        await Promise.all([loadPortfolios(), loadRuns()]);
         return;
       }
       if (el.dataset.portfolio) await selectPortfolio(el.dataset.portfolio);
@@ -1334,6 +1382,7 @@ function bindActions() {
       t.redraw();
     }
     if (el.dataset.compare) {
+      clearComparison();
       const id = Number(el.dataset.compare);
       if (el.checked) state.selectedRuns.add(id);
       else state.selectedRuns.delete(id);
