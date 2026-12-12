@@ -318,6 +318,13 @@ function showLatest({run, equity, trades}, mode) {
 async function loadUniverse() {
   const p = await api("/api/market/coverage");
   state.coverage = p.symbols;
+  const latest = state.coverage.reduce((day, row) => row.last_date > day ? row.last_date : day, "");
+  const older = state.coverage.filter(row => row.last_date && row.last_date < latest);
+  const note = $("#coverage-note");
+  note.hidden = !older.length;
+  note.textContent = older.length + " symbols end before " + latest + " · " +
+    older.slice(0, 6).map(row => row.symbol + " (" + row.last_date + ")").join(", ") +
+    (older.length > 6 ? " and " + (older.length - 6) + " more" : "");
   renderUniverse();
   const caps = await api("/api/market/caps");
   state.capsFetched = caps.fetched_at;
