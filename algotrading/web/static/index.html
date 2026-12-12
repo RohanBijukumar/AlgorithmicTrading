@@ -129,11 +129,12 @@
               <label data-param="agent_max_researches">Research budget<input name="agent_max_researches" type="number" min="1" max="20" title="Maximum candidate decisions"></label>
               <label data-param="agent_online_research">Online data<select name="agent_online_research" title="Allow bounded Yahoo downloads"><option value="0">Off</option><option value="1">On</option></select></label>
               <details class="full-width" open><summary title="Execution costs and allocation limits">Costs &amp; risk</summary><div class="form-grid">
-                <label>Fee / order ($)<input name="commission" type="number" value="1" min="0" step="0.01" title="Fixed commission on every fill"></label>
-                <label>Slippage (bps)<input name="slippage_bps" type="number" value="5" min="0" step="0.5" title="Adverse price impact; 1 bp = 0.01%"></label>
-                <label>Position cap (%)<input name="max_position_pct" type="number" value="100" min="1" max="100" title="Maximum allocation at order sizing; may drift with prices"></label>
-                <label>Cash reserve (%)<input name="cash_reserve_pct" type="number" value="0" min="0" max="95" title="Capital held back from new buys"></label>
-                <label>Rebalance band (%)<input name="rebalance_tolerance_pct" type="number" value="0.5" min="0" max="20" step="0.1" title="Ignore small allocation differences to reduce turnover"></label>
+                <label>Fee / order ($)<input name="commission" type="number" value="1" min="0" max="10000" step="any" title="Fixed commission on every fill"></label>
+                <label>Slippage (bps)<input name="slippage_bps" type="number" value="5" min="0" max="1000" step="any" title="Adverse price impact; 1 bp = 0.01%"></label>
+                <label>Position cap (%)<input name="max_position_pct" type="number" value="100" min="1" max="100" step="any" title="Maximum allocation at order sizing; may drift with prices"></label>
+                <label>Cash reserve (%)<input name="cash_reserve_pct" type="number" value="0" min="0" max="95" step="any" title="Capital held back from new buys"></label>
+                <label>Rebalance band (%)<input name="rebalance_tolerance_pct" type="number" value="0.5" min="0" max="20" step="any" title="Ignore small allocation differences to reduce turnover"></label>
+                <label>Risk-free rate<input name="risk_free_rate" type="number" value="0" min="0" max="1" step="any" title="Annual rate for risk ratios. Enter 0.04 for 4%."></label>
                 <label>Random seed<input name="seed" type="number" value="42" min="0" title="Reproducible hybrid starting strategy"></label>
               </div></details>
               <div id="preflight-result" class="full-width" role="status"></div>

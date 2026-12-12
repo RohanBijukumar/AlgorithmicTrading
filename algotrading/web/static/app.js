@@ -1230,6 +1230,9 @@ async function compareRuns() {
   if (reports.some(r => r.run.start_date !== first.start_date || r.run.end_date !== first.end_date)) throw new Error("Choose runs with the same start and end dates for a fair comparison.");
   if (reports.some(r => !r.equity.length)) throw new Error("One selected run has no portfolio history.");
   if (reports.some(r => r.run.result_summary.engine_version !== first.result_summary.engine_version)) throw new Error("Legacy and current execution models differ. Rerun legacy tests before comparing.");
+  if (reports.some(r => r.equity[0].date !== reports[0].equity[0].date ||
+      r.equity.at(-1).date !== reports[0].equity.at(-1).date))
+    throw new Error("These runs cover different first or last trading sessions. Choose matching coverage.");
   const calendars = reports.slice(1).map(r => new Set(r.equity.map(p => p.date)));
   const common = reports[0].equity.map(p => p.date).filter(d => calendars.every(days => days.has(d)));
   if (common.length < 2) throw new Error("The selected runs need overlapping trading sessions.");
@@ -1499,6 +1502,7 @@ function bindActions() {
     if (!state.report) return;
     const r = state.report.run;
     setStrategy(r.strategy_name, true, {
+      risk_free_rate: 0,
       ...r.parameters,
       from: r.start_date,
       to: r.end_date,
