@@ -1,12 +1,13 @@
 """Evidence for the frozen rules and diagnostic distribution of the full search."""
 
+import csv
 import json
 from collections import defaultdict
 
 import numpy as np
 
 from tools.grid_study import BASE, CONTROL, GRID, metrics, neighbors
-from tools.rank_study import CACHE, YEARS, write
+from tools.rank_study import CACHE, OUT, YEARS, write
 from tools.robustness_report import stats
 
 PERIODS = {
@@ -96,6 +97,45 @@ def grid():
     )
 
 
+def explorer():
+    with (OUT / "grid.csv").open() as f:
+        data = {
+            r["config"]: {
+                k: round(float(r[k]), 6)
+                for k in (
+                    "growth",
+                    "drawdown",
+                    "sharpe",
+                    "audit_growth",
+                    "audit_drawdown",
+                    "audit_neighbor_growth",
+                    "low",
+                    "high",
+                    "relative",
+                )
+            }
+            for r in csv.DictReader(f)
+        }
+    with (OUT / "selection.csv").open() as f:
+        for r in csv.DictReader(f):
+            key = "-".join(r[k] for k in ("family", "lookback", "holdings", "cadence"))
+            data[key].update(
+                {k: round(float(r[k]), 6) for k in ("initial_growth", "validation_growth")}
+            )
+    frozen = ["-".join(map(str, k)) for k in json.loads((OUT / "frozen.json").read_text())]
+    template = OUT / "explorer.html"
+    before, tail = template.read_text().split("/*DATA*/")
+    after = tail.split("/*END*/")[1]
+    template.write_text(
+        before
+        + "/*DATA*/"
+        + json.dumps(dict(data=data, frozen=frozen), separators=(",", ":"), allow_nan=False)
+        + "/*END*/"
+        + after
+    )
+
+
 if __name__ == "__main__":
     finalists()
     grid()
+    explorer()
