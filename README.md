@@ -13,6 +13,37 @@ workspaces, and operator account/backup tools. Cloudflare Access and identity-pr
 configuration are required before going online. Do not publish the local server;
 it now accepts loopback bindings only. See the [security boundary](docs/security.md).
 
+## Choose a workflow
+
+Start with **Overview**. On a new workspace, **Download starter data** saves daily prices for SPY, QQQ, TLT and GLD. Once you have data, choose a path below.
+
+```mermaid
+flowchart TD
+    A["Overview · Download starter data"] --> B["Market · Plot a symbol and check dates"]
+    B --> C["Strategy Lab · Test a trading rule"]
+    B --> D["Portfolios · Create a simulated account"]
+    C --> E["Run Library · Compare saved backtests"]
+    D --> F["Trade ticket · Place a simulated trade"]
+    F --> G["Inspect · Review holdings and cash as of a date"]
+```
+
+For a first backtest, open **Market baseline** under **Strategy presets** on Overview. Use SPY, keep the default starting cash and choose a year covered by your download. **Check data** tells you whether the selected symbols have prices for that window.
+
+```mermaid
+flowchart TD
+    A["Strategy Lab · Check data"] --> B{"Enough price history?"}
+    B -->|Missing prices or warm-up| C["Prepare data sync"]
+    C --> D["Market · Review dates and click Sync data"]
+    D -->|After sync, return to Strategy Lab| A
+    B -->|Ready| E["Run backtest"]
+    E --> F["Run Library · Open the report"]
+    F -->|Try another setting| G["Rerun · Edit one input"]
+    G --> A
+    F -->|Two to four saved runs| H["Compare selected"]
+```
+
+To see how fees affect performance, use **Rerun**, change only **Fee / order ($)** under **Costs & risk**, then run again. In **Run Library**, check both rows and choose **Compare selected**. Compare net return and maximum drawdown over the same dates. On **Overview**, switch between **Value** and **Drawdown** to see when the latest portfolio fell below its previous peak.
+
 ## 1. Start the workspace
 
 Requires Python 3.11 or newer. Run from this directory:
