@@ -1081,6 +1081,9 @@ async function checkSelection() {
       preview.after(note);
     }
   }
+  if (payload.strategy === "multi-horizon-trend" && result.symbols.join() === "SHY") {
+    throw new Error("At least one non-reserve asset must have prices.");
+  }
   if (!result.ready && result.symbols.length && !(result.ranking && result.missing_symbols.length)) $("#preflight-result").innerHTML += '<p class="notice error">Choose at least two trading sessions for next-open execution.</p>';
   if (result.warmup_missing.length) $("#preflight-result").innerHTML += '<p class="notice">' + result.warmup_missing.length + ' symbols need more pre-start history to trade immediately.</p>';
   if (result.missing_symbols.length || result.warmup_missing.length) {

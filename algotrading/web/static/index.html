@@ -138,6 +138,7 @@
               <label data-param="lookback_days">Lookback<input name="lookback_days" type="number" min="1" title="Historical sessions in the signal"></label>
               <label data-param="rebalance_days">Rebalance<input name="rebalance_days" type="number" min="1" title="Sessions between allocation decisions"></label>
               <label data-param="top_n">Positions<input name="top_n" type="number" min="1" title="Maximum number of selected assets"></label>
+              <label data-param="positive_only">Eligible returns<select name="positive_only" title="When positive returns are required, leave unfilled positions in cash"><option value="0">All returns</option><option value="1">Positive only</option></select></label>
               <label data-param="rank_buffer">Extra ranks before exit<input name="rank_buffer" type="number" min="0" max="1000" title="With 10 positions and 5 extra ranks, a holding can stay through rank 15"></label>
               <label data-param="volatility_days">Risk window (sessions)<input name="volatility_days" type="number" min="2" max="2520" title="Number of recent daily returns used to estimate basket volatility"></label>
               <label data-param="volatility_target_pct">Annual volatility target (%)<input name="volatility_target_pct" type="number" min="0.1" max="100" step="any" title="Scales exposure down above this estimate. Losses can exceed the target."></label>

@@ -21,6 +21,7 @@ PARAMETERS = {
     "risk_free_rate": (float, 0, 1),
     "skip_days": (int, 0, 252),
     "rank_buffer": (int, 0, 1000),
+    "positive_only": (int, 0, 1),
     "volatility_days": (int, 2, 2520),
     "volatility_target_pct": (float, 0.1, 100),
 }
@@ -47,6 +48,7 @@ CATALOG = {
             "rebalance_days": 21,
             "top_n": 10,
             "rank_buffer": 5,
+            "positive_only": 0,
         },
     ),
     "risk-momentum": (
@@ -97,6 +99,11 @@ CATALOG = {
             "rebalance_days": 21,
             "top_n": 3,
         },
+    ),
+    "multi-horizon-trend": (
+        "Three-horizon trend",
+        "Experimental",
+        {"symbols": "SPY TLT GLD SHY", "lookback_days": 252, "rebalance_days": 21},
     ),
     "time-series-momentum": (
         "Time-series momentum",
@@ -174,9 +181,11 @@ def validate_parameters(strategy, parameters=None):
                 f"{key} must be {'an integer ' if kind is int else ''}between {minimum} and {maximum}"
             )
         result[key] = kind(numeric)
+    if strategy == "multi-horizon-trend" and result["lookback_days"] < 4:
+        raise ValueError("Three-horizon trend needs at least four lookback sessions")
     if strategy == "moving-average" and result["short_window"] >= result["long_window"]:
         raise ValueError("moving-average requires short_window < long_window")
-    for key in ("rank_buffer", "volatility_days", "volatility_target_pct"):
+    for key in ("positive_only", "rank_buffer", "volatility_days", "volatility_target_pct"):
         if key in result and key not in CATALOG[strategy][2]:
             raise ValueError(f"{key} is not supported by {strategy}")
     if (

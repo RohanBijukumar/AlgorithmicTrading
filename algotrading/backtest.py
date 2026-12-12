@@ -237,7 +237,7 @@ class BufferedMomentum(Strategy):
             if len(bars) <= max(lookback, risk):
                 continue
             score = _bar_price(bars[-1 - skip]) / _bar_price(bars[-1 - lookback]) - 1
-            if risk and score <= 0:
+            if (risk or p.get("positive_only")) and score <= 0:
                 continue
             history[s] = bars
             ranked.append((score, s))
@@ -442,6 +442,37 @@ class InverseVolatilityStrategy(Strategy):
             scores[symbol] = 1 / max(_stddev(_returns(bars[-lookback - 1 :])), 0.001)
         total = sum(scores.values())
         return _weighted_orders(context, {s: v / total for s, v in scores.items()} if total else {})
+
+
+class MultiHorizonTrend(Strategy):
+    name = "multi-horizon-trend"
+    description = (
+        "Split each asset’s equal weight across a quarter, half and all of the lookback. "
+        "Invest one third for each positive return. Unused weight goes to SHY if selected, otherwise cash."
+    )
+
+    def generate_orders(self, context):
+        p = context.parameters
+        length = p["lookback_days"]
+        if not _is_rebalance_date(context, length, p["rebalance_days"]):
+            return []
+        assets = [s for s in context.symbols if s != "SHY"]
+        if not assets:
+            raise ValueError("Select at least one asset besides the SHY reserve")
+        weights = {}
+        for s in assets:
+            bars = _symbol_bars_ending_on(context.db, s, context.start, context.current_date)
+            if len(bars) <= length:
+                continue
+            price = _bar_price(bars[-1])
+            votes = sum(
+                price > _bar_price(bars[-1 - h]) for h in (length // 4, length // 2, length)
+            )
+            if votes:
+                weights[s] = (votes / 3) / len(assets)
+        if "SHY" in context.symbols and sum(weights.values()) < 1 - 1e-6:
+            weights["SHY"] = 1 - sum(weights.values())
+        return _weighted_orders(context, weights)
 
 
 class TimeSeriesMomentumStrategy(InverseVolatilityStrategy):
@@ -808,6 +839,7 @@ STRATEGIES: dict[str, Strategy] = {
         DualMomentumStrategy(),
         InverseVolatilityStrategy(),
         TimeSeriesMomentumStrategy(),
+        MultiHorizonTrend(),
         NeuralPatternStrategy(),
         NeuralSectorRotationStrategy(),
         NeuralRiskAdjustedStrategy(),

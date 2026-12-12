@@ -290,6 +290,8 @@ class AppHandler(BaseHTTPRequestHandler):
             if path.endswith("/preflight"):
                 self._json(check)
                 return
+            if body["strategy"] == "multi-horizon-trend" and check["symbols"] == ["SHY"]:
+                raise ValueError("At least one non-reserve asset must have prices.")
             if check["ranking"] and check["missing_symbols"]:
                 raise ValueError(
                     "Missing prices for ranked members: " + ", ".join(check["missing_symbols"])

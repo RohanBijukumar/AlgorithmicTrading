@@ -27,6 +27,8 @@ def preflight(service, strategy_name, symbols, start, end, starting_cash=100000,
     selected, ranking = service.resolve_selection(symbols, start, end)
     if not selected:
         raise ValueError("select at least one active symbol")
+    if strategy_name == "multi-horizon-trend" and set(selected) == {"SHY"}:
+        raise ValueError("Select at least one asset besides the SHY reserve")
     if strategy_name == "moving-average" and len(selected) != 1:
         raise ValueError("moving-average requires exactly one symbol")
     coverage = {r["symbol"]: r for r in service.db.coverage_report()}
@@ -63,6 +65,18 @@ def preflight(service, strategy_name, symbols, start, end, starting_cash=100000,
         )
     if missing:
         warnings.append(f"{len(missing)} selected symbols have no prices in this window.")
+    if strategy_name == "multi-horizon-trend":
+        if "SHY" in available:
+            warnings.append(
+                "SHY is a traded reserve. Its value can fall. Unpriced allocations stay in cash."
+            )
+        else:
+            warnings.append(
+                "Unused trend allocations stay in cash because SHY is absent or unpriced."
+            )
+        if available == ["SHY"]:
+            ready = False
+            warnings.append("At least one non-reserve asset must have prices.")
     if ranking:
         if "metric" in ranking:
             warnings.append(
@@ -132,6 +146,8 @@ def run_backtest(
 
     service.db.initialize()
     check = preflight(service, strategy_name, symbols, start, end, starting_cash, parameters)
+    if strategy_name == "multi-horizon-trend" and check["symbols"] == ["SHY"]:
+        raise LookupError("At least one non-reserve asset must have prices.")
     if check["ranking"] and check["missing_symbols"]:
         raise LookupError(
             "Missing prices for ranked members: " + ", ".join(check["missing_symbols"])

@@ -53,3 +53,44 @@ class ControlTests(unittest.TestCase):
                     min(t.execution_date for t in trades),
                     date(2024, 1, 23 if rule == "risk-momentum" else 13),
                 )
+
+    def test_trend_routes_unused_weight_only_to_explicit_reserve(self):
+        from datetime import timedelta
+
+        from test_backtest import _bar
+
+        with tempfile.TemporaryDirectory() as tmp:
+            db = seeded_backtest_db(Path(tmp))
+            start = date(2024, 1, 2)
+            db.insert_market_bars(
+                [
+                    _bar(s, start + timedelta(days=i), 120 - i if s == "MSFT" else 100)
+                    for s in ("MSFT", "SHY")
+                    for i in range(30)
+                ]
+            )
+            service = BacktestService(db)
+            for basket in (["MSFT", "SHY"], ["MSFT"]):
+                r = service.run(
+                    "multi-horizon-trend",
+                    basket,
+                    start + timedelta(days=8),
+                    start + timedelta(days=28),
+                    10000,
+                    {"lookback_days": 8, "rebalance_days": 2},
+                )
+                trades = db.get_trades(db.get_portfolio(r.portfolio_name)["id"])
+                self.assertEqual({t.symbol for t in trades}, {"SHY"} if "SHY" in basket else set())
+            with self.assertRaisesRegex(ValueError, "besides"):
+                service.run(
+                    "multi-horizon-trend", ["SHY"], start, start + timedelta(days=29), 10000
+                )
+            r = service.run(
+                "buffered-momentum",
+                ["MSFT"],
+                start,
+                start + timedelta(days=28),
+                10000,
+                {"lookback_days": 8, "skip_days": 1, "rebalance_days": 2, "positive_only": 1},
+            )
+            self.assertFalse(db.get_trades(db.get_portfolio(r.portfolio_name)["id"]))

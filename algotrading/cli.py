@@ -221,6 +221,12 @@ def _backtest_commands(subparsers: argparse._SubParsersAction) -> None:
     run.add_argument("--rebalance-days", type=int)
     run.add_argument("--top-n", type=int)
     run.add_argument(
+        "--positive-only",
+        type=int,
+        choices=(0, 1),
+        help="require a positive lookback return for buffered momentum",
+    )
+    run.add_argument(
         "--rank-buffer", type=int, help="extra ranks allowed before replacing holdings"
     )
     run.add_argument(
