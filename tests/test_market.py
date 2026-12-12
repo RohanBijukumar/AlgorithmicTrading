@@ -185,5 +185,70 @@ class MarketServiceTests(unittest.TestCase):
                 service.sync(["VOO"], date(2024, 1, 2), date(2024, 1, 3))
 
 
+class YahooRevisionTests(unittest.TestCase):
+    def test_revised_overlap_requires_atomic_full_history(self):
+        for mode in ("full", "incomplete", "timeout", "unchanged", "dividend"):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as tmp:
+                from datetime import timedelta
+
+                db = Database(Path(tmp) / "quotes.db")
+                db.initialize()
+                first = date(2024, 1, 2)
+                days = [first + timedelta(days=i) for i in range(4)]
+                provider = FakeProvider()
+                sample = provider.fetch_daily("AAPL", days[0], days[1])
+                old = [
+                    replace(sample.bars[0], trading_date=day, adjusted_close=100) for day in days
+                ]
+                db.insert_market_bars(old[:-1])
+                calls = []
+
+                def response(symbol, start, end, provider_symbol=None):
+                    calls.append((start, end))
+                    if len(calls) > 1 and mode == "timeout":
+                        raise TimeoutError("timeout")
+                    new = []
+                    for b in old:
+                        if not start <= b.trading_date <= end:
+                            continue
+                        if mode == "incomplete" and b.trading_date == first:
+                            continue
+                        if mode == "unchanged":
+                            new.append(b)
+                        elif mode == "dividend":
+                            new.append(replace(b, adjusted_close=99.8))
+                        else:
+                            new.append(
+                                replace(
+                                    b,
+                                    open=50,
+                                    high=55,
+                                    low=49,
+                                    close=52.5,
+                                    adjusted_close=50,
+                                    volume=2000,
+                                )
+                            )
+                    return replace(sample, bars=new, requested_start=start, requested_end=end)
+
+                provider.fetch_daily = response
+                service = MarketService(db, provider)
+                service.sync(["AAPL"], days[-1], days[-1], force=True, continue_on_error=True)
+                actual = db.get_bars("AAPL", first, days[-1])
+                self.assertEqual(calls[0], (days[-2], days[-1]))
+                if mode == "unchanged":
+                    self.assertEqual(actual, old)
+                    self.assertEqual(len(calls), 1)
+                elif mode in ("timeout", "incomplete"):
+                    self.assertIn("AAPL", service.errors)
+                    self.assertEqual(actual, old[:-1])
+                else:
+                    self.assertFalse(service.errors)
+                    self.assertEqual(calls[-1], (first, days[-1]))
+                    self.assertEqual(
+                        [b.adjusted_close for b in actual], [99.8 if mode == "dividend" else 50] * 4
+                    )
+
+
 if __name__ == "__main__":
     unittest.main()

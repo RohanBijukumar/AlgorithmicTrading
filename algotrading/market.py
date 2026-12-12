@@ -71,37 +71,7 @@ class MarketService:
                         }
                     )
                 continue
-            try:
-                result = self.provider.fetch_daily(
-                    symbol, start, end, provider_symbol=provider_symbol
-                )
-            except Exception as error:
-                result = FetchResult(
-                    self.provider.name,
-                    symbol,
-                    provider_symbol or symbol,
-                    start,
-                    end,
-                    [],
-                    utc_now(),
-                    False,
-                    str(error),
-                )
-            if result.success:
-                try:
-                    if any(
-                        bar.symbol != symbol
-                        or bar.provider != self.provider.name
-                        or bar.interval != "1d"
-                        or not start <= bar.trading_date <= end
-                        for bar in result.bars
-                    ):
-                        raise ValueError(
-                            "provider returned bars outside the requested series or dates"
-                        )
-                    self.db.insert_market_bars(result.bars, fetched_at=result.fetched_at)
-                except ValueError as error:
-                    result = replace(result, success=False, error_message=str(error))
+            result = self._update_series(symbol, provider_symbol, start, end)
             self.db.record_fetch(result)
             if not result.success:
                 self.errors[symbol] = result.error_message
@@ -127,6 +97,80 @@ class MarketService:
                     }
                 )
         return results
+
+    def _update_series(self, symbol, provider_symbol, start, end):
+        """Compare overlapping Yahoo observations before joining price histories."""
+        yahoo = self.provider.name == "yahoo"
+        coverage = self.db.get_coverage(symbol, provider=self.provider.name) if yahoo else None
+        if coverage:
+            first, last = coverage
+            start = min(start, last)
+            end = max(end, first)
+        required = set()
+        # Do not hold a database lock across a network request. Check the current
+        # overlap under the write lock and retry at most once with a full series.
+        for attempt in range(2):
+            try:
+                result = self.provider.fetch_daily(
+                    symbol, start, end, provider_symbol=provider_symbol
+                )
+            except Exception as error:
+                return FetchResult(
+                    self.provider.name,
+                    symbol,
+                    provider_symbol or symbol,
+                    start,
+                    end,
+                    [],
+                    utc_now(),
+                    False,
+                    str(error),
+                )
+            if not result.success:
+                return result
+            try:
+                incoming = {b.trading_date: b for b in result.bars}
+                if len(incoming) != len(result.bars) or any(
+                    bar.symbol != symbol
+                    or bar.provider != self.provider.name
+                    or bar.interval != "1d"
+                    or not start <= bar.trading_date <= end
+                    for bar in result.bars
+                ):
+                    raise ValueError(
+                        "provider returned duplicate bars or bars outside the requested series or dates"
+                    )
+                with self.db.transaction():
+                    if yahoo and (incoming or required):
+                        coverage = self.db.get_coverage(symbol)
+                        if coverage:
+                            first, last = coverage
+                            old = self.db.get_bars(symbol, max(first, start), min(last, end))
+                            shared = [b for b in old if b.trading_date in incoming]
+                            if (
+                                required
+                                or not shared
+                                or any(_revised(b, incoming[b.trading_date]) for b in shared)
+                            ):
+                                if start <= first and end >= last:
+                                    required.update(b.trading_date for b in old)
+                                    if not required.issubset(incoming):
+                                        raise ValueError(
+                                            "Incomplete Yahoo revision. Kept the prior series intact."
+                                        )
+                                elif not attempt:
+                                    required.update(incoming)
+                                    start, end = min(start, first), max(end, last)
+                                    continue
+                                else:
+                                    raise ValueError(
+                                        "Yahoo history changed during refresh. Retry later."
+                                    )
+                    self.db.insert_market_bars(result.bars, fetched_at=result.fetched_at)
+                return result
+            except ValueError as error:
+                return replace(result, success=False, error_message=str(error))
+        raise RuntimeError("unreachable refresh state")
 
     def refresh(self, symbols: list[str], days: int) -> dict[str, int]:
         if days < 1:
@@ -203,3 +247,12 @@ class MarketService:
                 ).fetchone()
                 is not None
             )
+
+
+def _revised(old, new):
+    """Ignore rounding under one basis point, but never splice split-adjusted scales."""
+    return (
+        abs(new.close - old.close) > old.close * 0.0001
+        or abs((new.adjusted_close or new.close) - (old.adjusted_close or old.close))
+        > (old.adjusted_close or old.close) * 0.0001
+    )
