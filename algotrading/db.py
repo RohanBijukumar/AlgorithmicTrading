@@ -47,6 +47,20 @@ class Database:
             conn.close()
 
     @contextmanager
+    def read_snapshot(self):
+        """Keep multi-symbol reads consistent while background downloads commit."""
+        with self.connect() as conn:
+            if conn.in_transaction:
+                yield conn
+                return
+            conn.execute("BEGIN")
+            self._local.connection = conn
+            try:
+                yield conn
+            finally:
+                self._local.connection = None
+
+    @contextmanager
     def transaction(self):
         """Serialize ledger validation and writes across CLI and web connections."""
         with self.connect() as conn:

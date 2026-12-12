@@ -23,8 +23,9 @@ class MarketWindow:
         self.dates = {}
         self.calendars = {}
         self.contiguous_starts = {}
-        for symbol in symbols:
-            self.reload(symbol)
+        with db.read_snapshot():
+            for symbol in symbols:
+                self.reload(symbol)
 
     def __getattr__(self, name):
         return getattr(self.source, name)

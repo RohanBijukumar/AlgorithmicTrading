@@ -270,6 +270,10 @@ class AppHandler(BaseHTTPRequestHandler):
             if path.endswith("/preflight"):
                 self._json(check)
                 return
+            if not check["ready"] and check["symbols"]:
+                raise ValueError(
+                    "At least two trading sessions are required for next-open execution."
+                )
             if not check["ready"]:
                 raise ValueError(
                     "No data for the selected symbols and dates. Sync market data first."

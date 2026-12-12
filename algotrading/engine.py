@@ -35,7 +35,7 @@ def preflight(service, strategy_name, symbols, start, end, starting_cash=100000,
             r["symbol"]: dict(r)
             for r in conn.execute(
                 """SELECT symbol, SUM(trading_date < ?) AS warmup_sessions,
-            SUM(trading_date BETWEEN ? AND ?) AS test_sessions
+            SUM(trading_date BETWEEN ? AND ?) AS test_sessions, MAX(trading_date) AS last_session
             FROM market_bars WHERE provider='yahoo' AND interval='1d' AND trading_date<=?
             GROUP BY symbol""",
                 (str(start), str(start), str(end), str(end)),
@@ -43,7 +43,13 @@ def preflight(service, strategy_name, symbols, start, end, starting_cash=100000,
         }
     available = [s for s in selected if counts.get(s, {}).get("test_sessions", 0) > 0]
     missing = [s for s in selected if s not in available]
+    ready = (
+        any(counts[s]["test_sessions"] >= 2 for s in available)
+        or len({counts[s]["last_session"] for s in available}) >= 2
+    )
     warnings = []
+    if available and not ready:
+        warnings.append("At least two trading sessions are required for next-open execution.")
     lookback = params.get("lookback_days", params.get("long_window", 0))
     warmup_missing = [s for s in available if counts[s]["warmup_sessions"] < lookback]
     if warmup_missing:
@@ -81,7 +87,7 @@ def preflight(service, strategy_name, symbols, start, end, starting_cash=100000,
             "Discovery is an OHLCV screen on a curated candidate list, not an LLM or historical news researcher. Online mode only fetches Yahoo bars."
         )
     return {
-        "ready": bool(available),
+        "ready": ready,
         "requested_symbols": selected,
         "symbols": available,
         "missing_symbols": missing,
@@ -108,6 +114,10 @@ def run_backtest(
 
     service.db.initialize()
     check = preflight(service, strategy_name, symbols, start, end, starting_cash, parameters)
+    if not check["ready"] and check["symbols"]:
+        raise LookupError(
+            "at least two stored trading sessions are required for next-open execution"
+        )
     if not check["ready"]:
         raise LookupError(
             "no selected symbols have market data in the requested window; sync data first"
@@ -128,8 +138,8 @@ def run_backtest(
             "at least two stored trading sessions are required for next-open execution"
         )
     name = f"backtest-{strategy_name}-{uuid.uuid4().hex[:10]}"
-    portfolio_id = service.portfolios.create(name, starting_cash)
-    broker = SimulationBroker(window, portfolio_id, name, starting_cash, params)
+    # Keep the simulation private until its complete ledger can be committed.
+    broker = SimulationBroker(window, 0, name, starting_cash, params)
     strategy = type(STRATEGIES[strategy_name])()
     emit = progress or (lambda event: None)
     pending = []
@@ -144,183 +154,181 @@ def run_backtest(
         else None
     )
     benchmark_points = []
-    try:
-        emit(
-            {
-                "type": "started",
-                "message": f"Running {strategy_name} across {len(selected)} symbols; next-session open, ${params['commission']:.2f} commission, {params['slippage_bps']:g} bps slippage",
-            }
-        )
-        for index, current in enumerate(dates):
-            if cancelled and cancelled():
-                raise BacktestCancelled("Backtest cancelled")
-            window.frontier = current
-            if _strategy_model_names(strategy_name) and (
-                index == 0 or current.year != dates[index - 1].year
-            ):
-                from .walk_forward import fold_for_date
-
-                fold = fold_for_date(current, window.neural_registry)
-                message = (
-                    (
-                        f"Neural fold {current.year}: {len(fold['members'])} pre-year models; validation outcomes end "
-                        + max(m["last_validation_label_date"] for m in fold["members"])
-                    )
-                    if fold
-                    else f"No neural fold for {current.year}; no neural selections until an eligible fold"
-                )
-                emit({"type": "model_fold", "date": str(current), "message": message})
-            broker.execute(pending, current, emit)
-            valuation = broker.value(name, current)
-            for symbol in broker.ledger.holdings:
-                if not window.get_bars(symbol, current, current):
-                    stale.add(symbol)
-            point = {
-                "date": str(current),
-                "cash": broker.ledger.cash,
-                "market_value": valuation.market_value,
-                "total_value": valuation.total_value,
-                "realized_pnl": broker.ledger.realized_pnl,
-                "unrealized_pnl": valuation.unrealized_pnl,
-                "holding_values": valuation.holding_values,
-            }
-            points.append(point)
-            benchmark_bar = window.get_bars(benchmark_symbol, current, current)
-            bvalue = (
-                starting_cash
-                if index == 0
-                else (
-                    starting_cash * adjusted_price(benchmark_bar[0]) / benchmark_price
-                    if benchmark_bar and benchmark_price
-                    else None
-                )
-            )
-            benchmark_points.append({"date": str(current), "total_value": bvalue})
-            daily = {
-                **point,
-                "type": "daily_return",
-                "total_return": valuation.total_value / starting_cash - 1,
-                "day_return": valuation.total_value / previous - 1 if previous else 0,
-                "completed_days": index + 1,
-                "total_days": len(dates),
-                "trades_executed": len(broker.trades),
-                "benchmark_return": bvalue / starting_cash - 1 if bvalue is not None else None,
-            }
-            daily["message"] = (
-                f"{current} RETURN day {daily['day_return']:.2%} total {daily['total_return']:.2%} value ${valuation.total_value:,.2f}"
-            )
-            emit(daily)
-            previous = valuation.total_value
-            context = StrategyContext(
-                window, broker, name, current, selected, start, end, params, progress
-            )
-            pending = strategy.generate_orders(context) if index < len(dates) - 1 else []
+    emit(
+        {
+            "type": "started",
+            "message": f"Running {strategy_name} across {len(selected)} symbols; next-session open, ${params['commission']:.2f} commission, {params['slippage_bps']:g} bps slippage",
+        }
+    )
+    for index, current in enumerate(dates):
         if cancelled and cancelled():
             raise BacktestCancelled("Backtest cancelled")
-        if stale:
-            warnings.append(
-                f"Held symbols marked at previous available prices on missing sessions: {', '.join(sorted(stale))}. These marks may understate losses or drawdowns."
-            )
-        if len(broker.trades) == 0:
-            warnings.append(
-                "No fills. Check indicator warm-up, available cash, position caps, and strategy filters."
-            )
-        if any(p["total_value"] is None for p in benchmark_points):
-            warnings.append(
-                "Benchmark has missing sessions or no entry-session open. Benchmark return is unavailable."
-            )
-            benchmark_return = None
-        else:
-            benchmark_return = benchmark_points[-1]["total_value"] / starting_cash - 1
-        metrics = performance_metrics(points, starting_cash, params["risk_free_rate"])
-        metrics.update(
-            {
-                "fees": broker.ledger.fees,
-                "slippage": broker.ledger.slippage,
-                "cash_pct": broker.ledger.cash / metrics["end_value"]
-                if metrics["end_value"]
-                else 0,
-                "average_exposure": sum(
-                    p["market_value"] / p["total_value"] if p["total_value"] else 0 for p in points
+        window.frontier = current
+        if _strategy_model_names(strategy_name) and (
+            index == 0 or current.year != dates[index - 1].year
+        ):
+            from .walk_forward import fold_for_date
+
+            fold = fold_for_date(current, window.neural_registry)
+            message = (
+                (
+                    f"Neural fold {current.year}: {len(fold['members'])} pre-year models; validation outcomes end "
+                    + max(m["last_validation_label_date"] for m in fold["members"])
                 )
-                / len(points),
-                "win_rate": sum(p > 0 for p in broker.ledger.sell_pnls)
-                / len(broker.ledger.sell_pnls)
-                if broker.ledger.sell_pnls
-                else None,
-                "excess_return": metrics["total_return"] - benchmark_return
-                if benchmark_return is not None
-                else None,
+                if fold
+                else f"No neural fold for {current.year}; no neural selections until an eligible fold"
+            )
+            emit({"type": "model_fold", "date": str(current), "message": message})
+        broker.execute(pending, current, emit)
+        valuation = broker.value(name, current)
+        for symbol in broker.ledger.holdings:
+            if not window.get_bars(symbol, current, current):
+                stale.add(symbol)
+        point = {
+            "date": str(current),
+            "cash": broker.ledger.cash,
+            "market_value": valuation.market_value,
+            "total_value": valuation.total_value,
+            "realized_pnl": broker.ledger.realized_pnl,
+            "unrealized_pnl": valuation.unrealized_pnl,
+            "holding_values": valuation.holding_values,
+        }
+        points.append(point)
+        benchmark_bar = window.get_bars(benchmark_symbol, current, current)
+        bvalue = (
+            starting_cash
+            if index == 0
+            else (
+                starting_cash * adjusted_price(benchmark_bar[0]) / benchmark_price
+                if benchmark_bar and benchmark_price
+                else None
+            )
+        )
+        benchmark_points.append({"date": str(current), "total_value": bvalue})
+        daily = {
+            **point,
+            "type": "daily_return",
+            "total_return": valuation.total_value / starting_cash - 1,
+            "day_return": valuation.total_value / previous - 1 if previous else 0,
+            "completed_days": index + 1,
+            "total_days": len(dates),
+            "trades_executed": len(broker.trades),
+            "benchmark_return": bvalue / starting_cash - 1 if bvalue is not None else None,
+        }
+        daily["message"] = (
+            f"{current} RETURN day {daily['day_return']:.2%} total {daily['total_return']:.2%} value ${valuation.total_value:,.2f}"
+        )
+        emit(daily)
+        previous = valuation.total_value
+        context = StrategyContext(
+            window, broker, name, current, selected, start, end, params, progress
+        )
+        pending = strategy.generate_orders(context) if index < len(dates) - 1 else []
+    if cancelled and cancelled():
+        raise BacktestCancelled("Backtest cancelled")
+    if stale:
+        warnings.append(
+            f"Held symbols marked at previous available prices on missing sessions: {', '.join(sorted(stale))}. These marks may understate losses or drawdowns."
+        )
+    if len(broker.trades) == 0:
+        warnings.append(
+            "No fills. Check indicator warm-up, available cash, position caps, and strategy filters."
+        )
+    if any(p["total_value"] is None for p in benchmark_points):
+        warnings.append(
+            "Benchmark has missing sessions or no entry-session open. Benchmark return is unavailable."
+        )
+        benchmark_return = None
+    else:
+        benchmark_return = benchmark_points[-1]["total_value"] / starting_cash - 1
+    metrics = performance_metrics(points, starting_cash, params["risk_free_rate"])
+    metrics.update(
+        {
+            "fees": broker.ledger.fees,
+            "slippage": broker.ledger.slippage,
+            "cash_pct": broker.ledger.cash / metrics["end_value"] if metrics["end_value"] else 0,
+            "average_exposure": sum(
+                p["market_value"] / p["total_value"] if p["total_value"] else 0 for p in points
+            )
+            / len(points),
+            "win_rate": sum(p > 0 for p in broker.ledger.sell_pnls) / len(broker.ledger.sell_pnls)
+            if broker.ledger.sell_pnls
+            else None,
+            "excess_return": metrics["total_return"] - benchmark_return
+            if benchmark_return is not None
+            else None,
+        }
+    )
+    attribution = []
+    for symbol in sorted({t.symbol for t in broker.trades}):
+        position = broker.ledger.holdings.get(symbol)
+        market_value = valuation.holding_values.get(symbol, 0)
+        unrealized = market_value - position.shares * position.average_cost if position else 0
+        realized = broker.ledger.realized_by_symbol.get(symbol, 0)
+        attribution.append(
+            {
+                "symbol": symbol,
+                "realized_pnl": realized,
+                "unrealized_pnl": unrealized,
+                "total_pnl": realized + unrealized,
+                "contribution": (realized + unrealized) / starting_cash,
+                "market_value": market_value,
             }
         )
-        attribution = []
-        for symbol in sorted({t.symbol for t in broker.trades}):
-            position = broker.ledger.holdings.get(symbol)
-            market_value = valuation.holding_values.get(symbol, 0)
-            unrealized = market_value - position.shares * position.average_cost if position else 0
-            realized = broker.ledger.realized_by_symbol.get(symbol, 0)
-            attribution.append(
-                {
-                    "symbol": symbol,
-                    "realized_pnl": realized,
-                    "unrealized_pnl": unrealized,
-                    "total_pnl": realized + unrealized,
-                    "contribution": (realized + unrealized) / starting_cash,
-                    "market_value": market_value,
-                }
-            )
-        summary = {
-            **metrics,
-            "portfolio_name": name,
-            "trades_executed": len(broker.trades),
-            "symbols": selected,
-            "requested_symbols": check["requested_symbols"],
-            "missing_symbols": check["missing_symbols"],
-            "benchmark_symbol": benchmark_symbol,
-            "benchmark_total_return": benchmark_return,
-            "benchmark_points": benchmark_points,
-            "warnings": warnings,
-            "engine_version": ENGINE_VERSION,
-            "execution": "Next session adjusted open; long-only, whole normalized units; no leverage or cash interest",
-            "monthly_returns": monthly_returns(points, starting_cash),
-            "attribution": sorted(attribution, key=lambda r: r["total_pnl"], reverse=True),
-            "rejected_orders": len(broker.rejections),
-            "elapsed_seconds": perf_counter() - clock_start,
-            "accounting_reconciled": True,
-            "actual_start": str(dates[0]),
-            "actual_end": str(dates[-1]),
-        }
-        if _strategy_model_names(strategy_name):
-            summary["model_artifacts"] = [window.neural_audit]
-        if any(str(s).upper().startswith("@TOP") for s in symbols):
-            from .market_caps import MarketCapService
+    summary = {
+        **metrics,
+        "portfolio_name": name,
+        "trades_executed": len(broker.trades),
+        "symbols": selected,
+        "requested_symbols": check["requested_symbols"],
+        "missing_symbols": check["missing_symbols"],
+        "benchmark_symbol": benchmark_symbol,
+        "benchmark_total_return": benchmark_return,
+        "benchmark_points": benchmark_points,
+        "warnings": warnings,
+        "engine_version": ENGINE_VERSION,
+        "execution": "Next session adjusted open; long-only, whole normalized units; no leverage or cash interest",
+        "monthly_returns": monthly_returns(points, starting_cash),
+        "attribution": sorted(attribution, key=lambda r: r["total_pnl"], reverse=True),
+        "rejected_orders": len(broker.rejections),
+        "elapsed_seconds": perf_counter() - clock_start,
+        "accounting_reconciled": True,
+        "actual_start": str(dates[0]),
+        "actual_end": str(dates[-1]),
+    }
+    if _strategy_model_names(strategy_name):
+        summary["model_artifacts"] = [window.neural_audit]
+    if any(str(s).upper().startswith("@TOP") for s in symbols):
+        from .market_caps import MarketCapService
 
-            summary["market_cap_snapshot"] = MarketCapService(service.db).status()
-        with service.db.transaction():
-            broker.persist(service.db, points)
-            run_id = service.db.insert_backtest_run(
-                strategy_name,
-                start,
-                end,
-                {
-                    **params,
-                    "symbols": selected,
-                    "starting_cash": starting_cash,
-                    "benchmark_symbol": benchmark_symbol,
-                },
-                summary,
-            )
-        emit({"type": "completed", "run_id": run_id, "message": f"Backtest {run_id} complete"})
-        return BacktestResult(
-            run_id,
-            name,
+        summary["market_cap_snapshot"] = MarketCapService(service.db).status()
+    with service.db.transaction():
+        if cancelled and cancelled():
+            raise BacktestCancelled("Backtest cancelled")
+        broker.portfolio_id = service.db.create_portfolio(name, starting_cash)
+        broker.persist(service.db, points)
+        if cancelled and cancelled():
+            raise BacktestCancelled("Backtest cancelled")
+        run_id = service.db.insert_backtest_run(
             strategy_name,
             start,
             end,
-            len(broker.trades),
-            metrics,
-            {"symbol": benchmark_symbol, "total_return": benchmark_return},
+            {
+                **params,
+                "symbols": selected,
+                "starting_cash": starting_cash,
+                "benchmark_symbol": benchmark_symbol,
+            },
+            summary,
         )
-    except BaseException:
-        service.db.delete_portfolio(name)
-        raise
+    emit({"type": "completed", "run_id": run_id, "message": f"Backtest {run_id} complete"})
+    return BacktestResult(
+        run_id,
+        name,
+        strategy_name,
+        start,
+        end,
+        len(broker.trades),
+        metrics,
+        {"symbol": benchmark_symbol, "total_return": benchmark_return},
+    )

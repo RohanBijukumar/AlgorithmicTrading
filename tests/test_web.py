@@ -73,6 +73,19 @@ class WebTests(unittest.TestCase):
         self.assertEqual(result["warmup_missing"], ["AAPL"])
         self.assertEqual(self.db.list_backtest_runs(), [])
 
+    def test_single_session_is_not_ready_for_next_open(self):
+        self.handler._handle_post(
+            "/api/backtests/preflight",
+            {
+                "strategy": "buy-and-hold",
+                "symbols": ["AAPL"],
+                "from": "2024-01-01",
+                "to": "2024-01-02",
+            },
+        )
+        self.assertFalse(self.responses[-1]["ready"])
+        self.assertIn("two trading sessions", self.responses[-1]["warnings"][0])
+
     def test_cross_origin_mutation_rejected(self):
         self.handler.headers = {"Origin": "https://unrelated.example", "Host": "127.0.0.1:8000"}
         with self.assertRaisesRegex(ValueError, "cross-origin"):

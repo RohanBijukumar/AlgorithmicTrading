@@ -28,6 +28,7 @@ class SimulationBroker:
         self.parameters = parameters
         self.trades = []
         self.rejections = []
+        self.decisions = []
 
     def state(self, portfolio_name=None, through=None):
         return PortfolioState(
@@ -154,4 +155,6 @@ class SimulationBroker:
                 trade.fees,
                 trade.slippage,
             )
+        for decision in self.decisions:
+            db.insert_research_decision(portfolio_id=self.portfolio_id, **decision)
         db.save_snapshots(self.portfolio_id, points)

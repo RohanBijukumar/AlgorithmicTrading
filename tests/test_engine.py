@@ -226,12 +226,42 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(self.db.list_backtest_runs(), [])
         self.assertEqual(self.db.list_portfolios(), [])
 
+    def test_running_portfolio_is_private_and_failed_save_rolls_back(self):
+        def observe(event):
+            if event["type"] == "started":
+                self.assertEqual(self.db.list_portfolios(), [])
+
+        with patch.object(self.db, "insert_backtest_run", side_effect=RuntimeError("disk full")):
+            with self.assertRaisesRegex(RuntimeError, "disk full"):
+                self.run_strategy(progress=observe)
+        self.assertEqual(self.db.list_portfolios(), [])
+        with self.db.connect() as conn:
+            for table in ("trades", "portfolio_snapshots", "research_decisions"):
+                self.assertEqual(conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0], 0)
+
     def test_report_export_matches_ledger(self):
         result = self.run_strategy()
         report = backtest_report(self.db, result.run_id)
         records = list(csv.DictReader(io.StringIO(export_csv(report))))
         self.assertAlmostEqual(float(records[-1]["total_value"]), result.metrics["end_value"])
         json.dumps(report, default=str, allow_nan=False)
+
+    def test_price_refresh_cannot_mix_snapshots_during_window_load(self):
+        other = type(self.db)(self.db.path)
+        day = date(2024, 1, 2)
+        original = self.db.get_bars
+        before = original("MSFT", day, day)[0]
+
+        def read(symbol, *args):
+            bars = original(symbol, *args)
+            if symbol == "AAPL":
+                other.insert_market_bars([_bar("MSFT", day, 999)])
+            return bars
+
+        with patch.object(self.db, "get_bars", side_effect=read):
+            window = MarketWindow(self.db, ["AAPL", "MSFT"], day)
+        self.assertEqual(window.get_bars("MSFT", day, day)[0].close, before.close)
+        self.assertEqual(original("MSFT", day, day)[0].close, 999)
 
     def test_market_queries_are_cached(self):
         with patch.object(self.db, "get_bars", wraps=self.db.get_bars) as get_bars:

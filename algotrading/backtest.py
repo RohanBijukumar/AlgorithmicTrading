@@ -972,18 +972,16 @@ def _record_agentic_decision(
     rationale: str,
     source: str,
 ) -> None:
-    portfolio = context.db.get_portfolio(context.portfolio_name)
-    if portfolio is None:
-        return
-    context.db.insert_research_decision(
-        portfolio_id=portfolio["id"],
-        strategy_name=AgenticResearchStrategy.name,
-        symbol=symbol,
-        research_date=context.current_date,
-        verdict=verdict,
-        score=score,
-        rationale=rationale,
-        source=source,
+    context.portfolio.decisions.append(
+        dict(
+            strategy_name=AgenticResearchStrategy.name,
+            symbol=symbol,
+            research_date=context.current_date,
+            verdict=verdict,
+            score=score,
+            rationale=rationale,
+            source=source,
+        )
     )
 
 
