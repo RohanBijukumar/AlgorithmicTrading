@@ -171,15 +171,17 @@ Open the printed URL. Ctrl+C stops the server. It is a local single-user server 
 
 | Page | Main actions |
 | --- | --- |
-| Overview | Inspect readiness, download starter data, open recent runs, choose a preset |
+| Overview | Inspect automatic starter downloads, open recent runs, choose a preset |
 | Market | Plot up to 12 symbols, select price/return/OHLC/RSI/volume, search coverage, sync/cancel |
-| Strategy Lab | Select strategy, edit relevant settings, check coverage, prepare a sync, run/cancel, inspect live equity |
+| Strategy Lab | Select strategy, edit relevant settings, automatically fetch missing price history and check coverage, run/cancel, inspect live equity |
 | Portfolios | Create accounts, submit manual trades, inspect historical holdings, sort/page tables, delete |
 | Run Library | Filter saved runs, compare 2-4 matching windows, open reports, rerun, export, delete |
 
 Chart hover boxes overlay the page. Market hover selects the nearest line on the hovered date. Portfolio hover shows value, cash, market value, and the five largest fills for that date.
 
 Table defaults show 10 rows; 11-14 total rows fit on one default page. Row sizes can be increased through 100. Holdings and trade columns sort ascending/descending.
+
+Opening the dashboard starts automatic price updates. It checks every 15 minutes and on returning to the tab. Cached symbols and starter ETFs update in batches of 50. Plotting a ticker or checking a strategy also requests missing history. Use Data sync for custom ranges or forced refreshes.
 
 Jobs continue after browser refresh; session storage reconnects to the job. Server restarts lose in-memory job state. Completed reports remain in SQLite. Only one sync and one backtest run concurrently. Activity buffers are bounded, daily metrics are coalesced, and the visible log retains the latest 250 events; full fills remain in the ledger.
 
@@ -288,7 +290,7 @@ Instantiate Database(path), call initialize(), then use the same services as the
 - JobStore.cancel(id), cancelled(id): signal/read cooperative cancellation.
 - JobStore.update(id, **fields): store completion, failure, or result.
 
-HTTP GET endpoints include /api/overview, /api/market/coverage, /api/market/bars, /api/portfolios, /api/backtests/strategies, /api/backtests, /api/backtests/ID/report, and /api/backtests/ID/export?format=csv. POST /api/backtests/preflight validates a backtest; POST /api/backtests and /api/market/sync start jobs. Poll /api/backtest-jobs/ID?after=CURSOR or /api/market-sync-jobs/ID?after=CURSOR; POST the job's /cancel endpoint to request cancellation.
+HTTP GET endpoints include /api/overview, /api/market/coverage, /api/market/bars, /api/portfolios, /api/backtests/strategies, /api/backtests, /api/backtests/ID/report, and /api/backtests/ID/export?format=csv. POST /api/market/update checks cached symbols with an empty JSON object or accepts symbols, from and to for a requested window. It returns a job ID only when a download is needed. POST /api/backtests/preflight validates a backtest; POST /api/backtests and /api/market/sync start jobs. Poll /api/backtest-jobs/ID?after=CURSOR or /api/market-sync-jobs/ID?after=CURSOR; POST the job's /cancel endpoint to request cancellation.
 
 ### Data Objects
 

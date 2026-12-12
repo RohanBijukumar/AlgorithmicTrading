@@ -15,11 +15,11 @@ it now accepts loopback bindings only. See the [security boundary](docs/security
 
 ## Choose a workflow
 
-Start with **Overview**. On a new workspace, **Download starter data** saves daily prices for SPY, QQQ, TLT and GLD. Once you have data, choose a path below.
+Start with **Overview**. A new workspace automatically downloads daily prices for SPY, QQQ, TLT and GLD. Once you have data, choose a path below.
 
 ```mermaid
 flowchart TD
-    A["Overview · Download starter data"] --> B["Market · Plot a symbol and check dates"]
+    A["Overview · Starter prices load automatically"] --> B["Market · Plot a symbol and check dates"]
     B --> C["Strategy Lab · Test a trading rule"]
     B --> D["Portfolios · Create a simulated account"]
     C --> E["Run Library · Compare saved backtests"]
@@ -27,14 +27,15 @@ flowchart TD
     F --> G["Inspect · Review holdings and cash as of a date"]
 ```
 
-For a first backtest, open **Market baseline** under **Strategy presets** on Overview. Use SPY, keep the default starting cash and choose a year covered by your download. **Check data** tells you whether the selected symbols have prices for that window.
+For a first backtest, open **Market baseline** under **Strategy presets** on Overview. Use SPY, keep the default starting cash and choose a year to test. **Check data** tells you whether the selected symbols have prices for that window.
 
 ```mermaid
 flowchart TD
     A["Strategy Lab · Check data"] --> B{"Enough price history?"}
-    B -->|Missing prices or warm-up| C["Prepare data sync"]
-    C --> D["Market · Review dates and click Sync data"]
-    D -->|After sync, return to Strategy Lab| A
+    B -->|Missing history| C["Automatic download and coverage check"]
+    C -->|Available| E
+    C -->|Still missing| D["Review excluded symbols or adjust dates"]
+    D --> A
     B -->|Ready| E["Run backtest"]
     E --> F["Run Library · Open the report"]
     F -->|Try another setting| G["Rerun · Edit one input"]
@@ -57,9 +58,15 @@ Open **http://127.0.0.1:8000**. Stop the server with **Ctrl+C** in its terminal.
 
 Data is stored in `data/trading_simulator.sqlite3`. Use `python3 -m algotrading --db /path/to/research.sqlite3 ...` to use another database. Existing databases migrate automatically without deleting portfolios or market data.
 
-## 2. Download market history
+## 2. How market updates work
 
-On an empty database, Overview offers a starter download. Otherwise use **Market > Data sync**. Include at least a year before your intended test window to warm up long-term signals.
+Open the dashboard to catch up on daily prices. It checks again every 15 minutes while open, when you return to the tab and when the browser reconnects. Closing the dashboard pauses scheduling until your next visit. The CLI uses the same cache and can also sync independently.
+
+- **Overview** starts with SPY, QQQ, TLT and GLD. Active symbols with cached prices update in batches of 50. Each request overlaps the last week of stored prices to pick up recent corrections.
+- **Market** fetches uncached history when you plot a symbol. **Strategy Lab** checks the basket, benchmark and indicator warm-up period before running. The **Trade ticket** checks the requested date before recording a simulated trade.
+- **Data sync** shows progress and lets you cancel, request a custom range or force a refresh. Cached prices remain available during outages. Check individual symbol dates under **Market** for coverage.
+
+These are daily bars. The cutoff advances at 22:00 UTC on weekdays. Holidays and delayed quotes can leave the last price earlier than that cutoff. Background checks wait two hours before requesting a missing close again. Previously cached Nasdaq rankings refresh after 24 hours.
 
 CLI alternative:
 
@@ -87,7 +94,7 @@ python3 -m algotrading market expand --count 1500
 python3 -m algotrading market sync --symbols @top500 --from 2000-01-01 --to 2025-12-31
 ```
 
-Market caps come from [Nasdaq's public US-listed stock screener](https://www.nasdaq.com/market-activity/stocks/screener), cached locally for 24 hours. Expansion preserves deactivated symbols and does not automatically download prices. During this update the top 500 were synced, with one rejected provider series (SHEL); other newly added symbols still need a data sync.
+Market caps come from [Nasdaq's public US-listed stock screener](https://www.nasdaq.com/market-activity/stocks/screener), cached locally for 24 hours. Expansion preserves deactivated symbols. Prices for newly listed symbols load as you use them.
 
 ## 3. Run a baseline, then a strategy
 
