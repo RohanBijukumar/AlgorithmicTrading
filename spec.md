@@ -40,7 +40,7 @@ Yahoo Chart is the specific daily OHLCV provider. Its public endpoints are not a
 
 - Universe membership is database-backed. A diversified seed includes equities and equity, bond, gold, and international ETFs.
 - Adding a symbol does not download data. Deactivation retains its history.
-- @universe selects active symbols. @topN accepts any positive integer and ranks active US-listed companies using the latest Nasdaq screener USD caps, cached for 24 hours. Missing/expired snapshots require a successful bulk refresh; never fall back to a static list or silently stale caps. Exclude unavailable caps, ETFs, and known duplicate share classes; reject requests exceeding eligible membership. Current caps are not historical rankings.
+- For backtests, @universe follows tracked listings overlapping the requested window. @topN fixes N eligible companies by USD cap at the start using the latest snapshot on or before that date within seven calendar days. Exclude known ETFs and duplicate classes. Reject missing or insufficient snapshots and unpriced members. Respect listing dates and settle recorded exits without adding replacements. For market sync, rank the active universe using current Nasdaq caps cached for 24 hours.
 - Bundle a broad membership seed of roughly 1,500 companies. Market expansion adds ranked members without deleting existing symbols or reactivating removals; membership and cap snapshots are separate from price downloads. Preserve the user's BK/PARA exclusions. Display cap values and retrieval dates; do not invent a provider as-of date when unavailable.
 - Date range and finite positive OHLC, consistent high/low, and nonnegative volume are validated.
 - Forced sync refreshes only the requested symbol ranges; it does not reset storage.

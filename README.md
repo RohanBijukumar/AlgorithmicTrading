@@ -113,7 +113,36 @@ Default backtest execution is **next-session adjusted open**, with **$1 commissi
 
 Use `--check-only` to check parameters and coverage without creating a run. A terminal updates daily progress on one line; redirected output includes daily values only with `--daily-progress`.
 
-`@universe` means all active symbols. `@topN` accepts any positive integer, such as `@top25`, `@top100`, or `@top500`, and ranks active companies by their latest cached Nasdaq USD market caps. ETFs, unavailable caps, and known duplicate share classes are excluded. These are **current rankings, not historical constituents**. Use a selector by itself. A stale cache must refresh successfully; an oversized request gives an error rather than silently returning fewer companies.
+### Choose a backtest universe
+
+In **Strategy Lab → Symbols**, enter tickers separated by spaces or choose one keyword. **Check data** shows the starting members and any missing prices before you run.
+
+| Selection | At the start | During the backtest |
+| --- | --- | --- |
+| `@top100` | Rank eligible companies by USD market cap using the latest snapshot on or before the start, at most seven calendar days earlier. | Keep the same basket. Later IPOs and changes in rank never replace an exit. |
+| `@universe` | Include active symbols and recorded listings that overlap the test window. | New listings become eligible when priced, subject to the strategy’s warm-up and rebalance rules. |
+| `AAPL MSFT` | Use the specified tracked tickers. | Respect recorded listing and exit dates. |
+
+`@top25`, `@top50`, `@top100` and `@top500` are shortcuts. Type any positive integer after `@top`. Known ETFs and duplicate share classes are excluded. A missing ranking, too few companies or a member with no prices in the window blocks the run. The separate `market sync` command ranks today's active symbols for downloading prices.
+
+#### Historical rankings and exits
+
+The app saves the first successful Nasdaq refresh each day by UTC retrieval date. This date may differ from the underlying quote date. Choose **Historical rankings** to see available dates or import older data. The app never substitutes a later ranking for an earlier start. For example, a January 5 snapshot cannot determine a January 2 basket.
+
+Use **Import rankings** or run `python3 -m algotrading market cap-import history.json`. This small fictional file illustrates the format.
+
+```json
+{
+  "source": "Example only",
+  "snapshots": {"2024-01-02": {"AAA": 1000000, "BBB": 2000000}},
+  "listings": {
+    "AAA": {"listed_on": "2022-01-04", "exit_on": "2024-07-05", "exit_price": 0},
+    "CCC": {"listed_on": "2024-03-01"}
+  }
+}
+```
+
+Supply complete USD equity rankings for each date, listing records, or both. An import replaces each supplied date and each supplied ticker’s listing record. Only one listing period per ticker is supported. In this example, CCC can join `@universe` in March but cannot join January’s `@top2`. On the first non-trading date for AAA (`exit_on`), any holding settles at `exit_price` USD per adjusted unit without fees or slippage. Zero records a total loss. A gap in quotes alone never triggers an exit.
 
 Starting cash can be any positive balance, including `10000`, `12345.67`, or `0.50`. Very small balances may afford no whole-unit positions.
 
@@ -146,7 +175,7 @@ Cash, realized P&L, and cost basis are reconstructed from the ledger. Holdings a
 
 ## Research limitations
 
-Adjusted prices embed corporate actions; share counts are normalized simulation units, not a broker-accurate split/dividend ledger. Current universe membership creates survivorship bias. Missing held prices are carried forward and flagged. There is no liquidity/market-impact model, borrow, taxes, intraday execution, or cash interest. Historical profitability is not guaranteed to persist.
+Adjusted prices embed corporate actions; share counts are normalized simulation units, not a broker-accurate split/dividend ledger. Incomplete historical rankings, listing events or price histories can cause survivorship bias. Missing held prices are carried forward and flagged. There is no liquidity/market-impact model, borrow, taxes, intraday execution, or cash interest. Historical profitability is not guaranteed to persist.
 
 Neural strategies now use pretrained, purged walk-forward ensembles covering 1996-2026. The 2024 start-date restriction is gone. Each year uses three models trained and validated only on earlier outcomes. Missing model years produce no neural selections, with a warning; there is no future-trained fallback. Backtests never retrain models. See [the neural training and viability assessment](nn_viability.md).
 
