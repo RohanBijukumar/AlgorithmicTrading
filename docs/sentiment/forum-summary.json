@@ -1,0 +1,35 @@
+{
+  "missing_price_events": 7,
+  "events": 891,
+  "tickers": 237,
+  "positive": {
+    "events": 352,
+    "mean": -0.00560713250098469,
+    "median": -0.011119514557752397
+  },
+  "negative": {
+    "events": 49,
+    "mean": 0.030604839086117098,
+    "median": 0.007696521248682364
+  },
+  "mixed_or_neutral": {
+    "events": 490,
+    "mean": -0.004413266425874849,
+    "median": -0.00987029308683035
+  },
+  "positive_ex_gme": {
+    "events": 319,
+    "mean": -0.012679899861026217,
+    "median": -0.009341592354045414
+  },
+  "negative_ex_gme": {
+    "events": 45,
+    "mean": -0.0029349367228040735,
+    "median": 0.007696521248682364
+  },
+  "mixed_or_neutral_ex_gme": {
+    "events": 472,
+    "mean": -0.00867633124484872,
+    "median": -0.009604632200441887
+  }
+}

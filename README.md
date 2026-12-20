@@ -7,6 +7,10 @@ I have a cleaner, more user-friendly readme in the works, but for now, this is s
 
 A local research workspace for historical market data, simulated portfolios, and strategy backtesting. The web UI and CLI share the same SQLite database. No brokerage account, cloud service, or paid API is required. This is a simulator, not a live execution system.
 
+[**News, commentary and forum sentiment**](docs/sentiment/README.md)
+
+The research tools score title tone, unusual attention and disagreement, and capture fresh RSS observations by first-seen time. The historical comparisons found no consistent improvement after execution costs.
+
 [**Yahoo market features and matched results**](docs/market-features/README.md)
 
 Eight lagged inputs from five ETFs, VIX and the 10-year Treasury yield are available in the research tools. The combined model trailed the original in both holding regimes.
