@@ -7,9 +7,13 @@ I have a cleaner, more user-friendly readme in the works, but for now, this is s
 
 A local research workspace for historical market data, simulated portfolios, and strategy backtesting. The web UI and CLI share the same SQLite database. No brokerage account, cloud service, or paid API is required. This is a simulator, not a live execution system.
 
+[**Short-term study and leakage tests**](docs/short/README.md)
+
+Strategy Lab now offers ETF ridge, Stock ridge, Short ETF momentum and Short SPY brake. Ridge fits from scratch at each decision and forecasts the next 1–10 sessions. None of the short-term settings beat equal weight under median execution stress.
+
 [**Second study and findings**](docs/round2/README.md) · [Interactive parameter grid](docs/round2/explorer.html)
 
-Strategy Lab includes six research presets. Four experimental rules add rank retention, volatility targeting, SPY-based cash reserves and multi-horizon ETF trend allocation. The 600-configuration study found no reliable excess return after correcting for the search.
+The second study contributed six research presets. Four experimental rules add rank retention, volatility targeting, SPY-based cash reserves and multi-horizon ETF trend allocation. The 600-configuration study found no reliable excess return after correcting for the search.
 
 [**Strategy evaluation and paper-trading plan**](docs/robustness/README.md) · [Interactive comparison](docs/robustness/compare.html)
 The 2007–2025 study compares every strategy against matched controls, with five seeds, delayed and incomplete fills, and shuffled neural labels. Relative momentum and three-ETF allocation warrant prospective tests. No strategy established a reliable excess return.
@@ -194,7 +198,7 @@ Cash, realized P&L, and cost basis are reconstructed from the ledger. Holdings a
 
 Adjusted prices embed corporate actions; share counts are normalized simulation units, not a broker-accurate split/dividend ledger. Incomplete historical rankings, listing events or price histories can cause survivorship bias. Missing held prices are carried forward and flagged. There is no liquidity/market-impact model, borrow, taxes, intraday execution, or cash interest. Historical profitability is not guaranteed to persist.
 
-Neural strategies now use pretrained, purged walk-forward ensembles covering 1996-2026. The 2024 start-date restriction is gone. Each year uses three models trained and validated only on earlier outcomes. Missing model years produce no neural selections, with a warning; there is no future-trained fallback. Backtests never retrain models. See [the neural training and viability assessment](nn_viability.md).
+Neural strategies now use pretrained, purged walk-forward ensembles covering 1996-2026. The 2024 start-date restriction is gone. Each year uses three models trained and validated only on earlier outcomes. Missing model years produce no neural selections, with a warning; there is no future-trained fallback. Neural backtests use frozen weights. The separate short-ridge strategy trains during each simulation. See [the neural training and viability assessment](nn_viability.md).
 
 ## 6. Retrain neural models offline
 
