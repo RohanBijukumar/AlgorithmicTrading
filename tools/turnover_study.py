@@ -104,7 +104,7 @@ def account(w, days, baskets, plans, case, seed, *, max_age=0, target=0, reserve
         else:
             ranking = sorted(scores, key=lambda s: (-scores[s], s))
             leaders = retained_leaders(ranking, held, n, buffer)
-        c = StrategyContext(w, b, signal, day, baskets[day.year], START, END, p)
+        c = StrategyContext(w, b, signal, day, baskets[day.year], days[0], days[-1], p)
         scale = 1.0
         if target and leaders:
             returns = []
@@ -123,7 +123,10 @@ def account(w, days, baskets, plans, case, seed, *, max_age=0, target=0, reserve
         else:
             q = orders
     wealth = np.array(values)
-    cut = next(i for i, d in enumerate(days) if d.year == 2020)
+    years = days[-1].year - days[0].year + 1
+    split = 2020 if days[0].year < 2020 <= days[-1].year else days[0].year + years // 2
+    cut = next(i for i, d in enumerate(days) if d.year == split)
+    first_years = split - days[0].year
     diagnostics = {}
     if measure:
         diagnostics.update(
@@ -138,11 +141,11 @@ def account(w, days, baskets, plans, case, seed, *, max_age=0, target=0, reserve
         buffer=buffer,
         band=band,
         seed=seed,
-        growth=(wealth[-1] / CAPITAL) ** (1 / 19) - 1,
+        growth=(wealth[-1] / CAPITAL) ** (1 / years) - 1,
         drawdown=min(wealth / np.maximum.accumulate(wealth)) - 1,
-        early=(wealth[cut] / CAPITAL) ** (1 / 13) - 1,
-        later=(wealth[-1] / wealth[cut]) ** (1 / 6) - 1,
-        turnover=sum(t.shares * t.execution_price for t in b.trades) / wealth.mean() / 19,
+        early=(wealth[cut] / CAPITAL) ** (1 / first_years) - 1,
+        later=(wealth[-1] / wealth[cut]) ** (1 / (years - first_years)) - 1,
+        turnover=sum(t.shares * t.execution_price for t in b.trades) / wealth.mean() / years,
         fills=len(b.trades),
         stale=stale,
         blocked=counters["blocked"],
