@@ -114,8 +114,7 @@ def account(w, days, baskets, plans, case, seed):
     )
 
 
-def study(task):
-    market, phase = task
+def panel(market):
     db = RecentDB(2007)
     baskets = {
         y: (rank_activity(db, date(y, 1, 1), "liquid", 100)[0] if market == "stocks" else BASKET)
@@ -123,6 +122,12 @@ def study(task):
     }
     w = MarketWindow(db, sorted(set().union(*baskets.values(), {"SPY"})), END)
     days = w.trading_dates(START, END, ["SPY"])
+    return w, days, baskets
+
+
+def study(task):
+    market, phase = task
+    w, days, baskets = panel(market)
     plans = {}
     for i, day in enumerate(days[:-1]):
         w.frontier = day
