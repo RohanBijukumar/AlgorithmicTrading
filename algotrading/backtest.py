@@ -309,6 +309,7 @@ class ShortRidge(Strategy):
     )
 
     def __init__(self):
+        self.ages = {}
         self.fits = []
         self.skipped = 0
 
@@ -316,6 +317,11 @@ class ShortRidge(Strategy):
         from .short_ridge import FEATURE_DAYS, forecast
 
         p = context.parameters
+        held = context.portfolio.state(
+            context.portfolio_name, through=context.current_date
+        ).holdings
+        # The engine calls this once per session, after fills. Resizing does not reset age.
+        self.ages = {s: self.ages.get(s, 0) + 1 for s in held}
         horizon = p["rebalance_days"]
         if not _is_rebalance_date(context, 0, horizon):
             return []
@@ -335,11 +341,15 @@ class ShortRidge(Strategy):
             self.fits.append(audit)
         else:
             self.skipped += 1
-        held = context.portfolio.state(
-            context.portfolio_name, through=context.current_date
-        ).holdings
+        if age_limit := p.get("exit_after_days"):
+            scores = {s: v for s, v in scores.items() if self.ages.get(s, 0) < age_limit}
         leaders = threshold_leaders(scores, held, p["top_n"], p.get("switch_bps", 0))
-        return _weighted_orders(context, {s: 1 / p["top_n"] for s in leaders})
+        scale = 1.0
+        if p.get("ridge_risk_pct") and leaders:
+            scale = volatility_scale(
+                [_returns(histories[s][-21:]) for s in leaders], p["ridge_risk_pct"]
+            )
+        return _weighted_orders(context, {s: scale / p["top_n"] for s in leaders})
 
 
 class EfficientTrend(Strategy):

@@ -118,6 +118,9 @@
                 <summary>Research presets</summary>
                 <p class="hint">Load a tested configuration. This sets the strategy, symbols, sizing and costs. Your dates and starting balance stay the same.</p>
                 <div class="symbol-options">
+                  <button type="button" data-study="switch">Selective ridge<span>4 stocks · 50 bps to switch</span></button>
+                  <button type="button" data-study="timed">Timed ridge<span>Review exits after 10 sessions</span></button>
+                  <button type="button" data-study="efficient">ETF efficiency<span>4 funds · 20-session trend</span></button>
                   <button type="button" data-study="ridge">ETF ridge<span>252-session fit · 5-session forecast</span></button>
                   <button type="button" data-study="quick">Short ETF momentum<span>20-session signal · 30% cash</span></button>
                   <button type="button" data-study="stockridge">Stock ridge<span>4 stocks · 5-session forecast</span></button>
@@ -129,7 +132,7 @@
                   <button type="button" data-study="trend">ETF trend<span>SPY · TLT · GLD · SHY</span></button>
                   <button type="button" data-study="reference">Reference<span>10 leaders · 126 sessions</span></button>
                 </div>
-                <p class="hint">All four short-term presets trailed equal weight under execution stress. Leaders can stay through multiple rebalances. Stock studies refresh the list each January. A single run here keeps the initial list. Compare one year at a time. Historical results include survivorship bias.</p>
+                <p class="hint">Ridge refits every five sessions in these presets. Leaders may stay much longer. Timed exits are checked at rebalances and still require a fill. Stock studies refresh the list each January. A single run here keeps the initial list. Compare one year at a time. Historical results include survivorship bias.</p>
               </details>
               <div class="full-width symbol-picker">
                 <label>Symbols<input id="lab-symbols" name="symbols" value="SPY" required aria-describedby="symbol-help selection-info" autocomplete="off" spellcheck="false"></label>
@@ -158,6 +161,8 @@
               <label data-param="positive_only">Eligible returns<select name="positive_only" title="When positive returns are required, leave unfilled positions in cash"><option value="0">All returns</option><option value="1">Positive only</option></select></label>
               <label data-param="market_window">SPY average (sessions)<input name="market_window" type="number" min="2" max="2520" title="Compare SPY with its moving average at each rebalance"></label>
               <label data-param="weak_cash_pct">Weak market cash (%)<input name="weak_cash_pct" type="number" min="0" max="95" step="any" title="Use the larger of this percentage and the normal reserve when SPY is below its average"></label>
+              <label data-param="exit_after_days">Exit after (sessions)<input name="exit_after_days" type="number" min="0" max="2520" title="At the first rebalance reaching this holding age, submit a sale for the next open. Zero disables timed sales."></label>
+              <label data-param="ridge_risk_pct">Risk target (%)<input name="ridge_risk_pct" type="number" min="0" max="100" step="any" title="Scale down if the last 20 sessions imply higher annual volatility. Zero disables scaling. Losses may exceed the target."></label>
               <label data-param="switch_bps">Switch threshold (bps)<input name="switch_bps" type="number" min="0" max="1000" step="any" title="100 means a challenger must beat a holding’s forecast by more than one percentage point. Zero disables the threshold."></label>
               <label data-param="rank_buffer">Extra ranks before exit<input name="rank_buffer" type="number" min="0" max="1000" title="With 10 positions and 5 extra ranks, a holding can stay through rank 15"></label>
               <label data-param="volatility_days">Risk window (sessions)<input name="volatility_days" type="number" min="2" max="2520" title="Number of recent daily returns used to estimate basket volatility"></label>

@@ -221,6 +221,16 @@ def _backtest_commands(subparsers: argparse._SubParsersAction) -> None:
     run.add_argument("--rebalance-days", type=int)
     run.add_argument("--top-n", type=int)
     run.add_argument(
+        "--exit-after-days",
+        type=int,
+        help="ridge exit at first rebalance after this many sessions held (0 disables)",
+    )
+    run.add_argument(
+        "--ridge-risk-pct",
+        type=float,
+        help="ridge annual volatility target using 20 trailing sessions (0 disables)",
+    )
+    run.add_argument(
         "--switch-bps",
         type=float,
         help="ridge forecast advantage required to replace a holding in basis points",

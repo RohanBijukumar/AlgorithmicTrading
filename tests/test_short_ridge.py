@@ -74,6 +74,50 @@ class RidgeTests(unittest.TestCase):
             self.assertEqual(later[: len(fits)], fits)
             self.assertEqual(values[: len(wealth)], wealth)
 
+    def test_exit_age_counts_from_fills_and_takes_priority_over_retention(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Database(Path(tmp) / "exit.db")
+            db.initialize()
+            db.insert_market_bars(series("SPY", 1) + series("QQQ", 2))
+            events = []
+            start = START + timedelta(days=90)
+            with patch(
+                "algotrading.short_ridge.forecast", return_value=({"SPY": 1, "QQQ": 0}, {"rows": 1})
+            ):
+                BacktestService(db).run(
+                    "short-ridge",
+                    ["SPY", "QQQ"],
+                    start,
+                    start + timedelta(days=19),
+                    100000,
+                    dict(
+                        lookback_days=60,
+                        top_n=1,
+                        rebalance_days=5,
+                        switch_bps=100,
+                        exit_after_days=10,
+                        ridge_risk_pct=5,
+                    ),
+                    progress=events.append,
+                )
+            trades = [e for e in events if e["type"] == "trade"]
+            self.assertEqual(trades[0]["date"], str(start + timedelta(days=1)))
+            self.assertLess(trades[0]["shares"] * trades[0]["execution_price"], 50000)
+            self.assertTrue(
+                any(
+                    e["side"] == "sell"
+                    and e["symbol"] == "SPY"
+                    and e["date"] == str(start + timedelta(days=11))
+                    for e in trades
+                )
+            )
+            self.assertTrue(
+                any(
+                    e["symbol"] == "QQQ" and e["date"] == str(start + timedelta(days=11))
+                    for e in trades
+                )
+            )
+
     def test_bounds(self):
         for params in [dict(lookback_days=59), dict(rebalance_days=11)]:
             with self.assertRaises(ValueError):

@@ -101,6 +101,9 @@ def main():
                 expect(page.locator("#account-logout")).to_be_visible()
                 page.click('[data-view="backtest"]')
                 for preset, strategy, lookback, interval in (
+                    ("switch", "short-ridge", "252", "5"),
+                    ("timed", "short-ridge", "252", "5"),
+                    ("efficient", "efficient-trend", "20", "5"),
                     ("ridge", "short-ridge", "252", "5"),
                     ("quick", "buffered-momentum", "20", "10"),
                     ("stockridge", "short-ridge", "252", "5"),
@@ -110,7 +113,13 @@ def main():
                     page.click(f'[data-study="{preset}"]')
                     expect(page.locator("#strategy-select")).to_have_value(strategy)
                     symbols = page.locator("#lab-symbols").input_value()
-                    if preset.startswith("stock"):
+                    if preset in ("switch", "timed"):
+                        expect(page.locator('[name="switch_bps"]')).to_have_value("50")
+                        expect(page.locator('[name="exit_after_days"]')).to_have_value(
+                            "10" if preset == "timed" else "0"
+                        )
+                        expect(page.locator('[name="rebalance_tolerance_pct"]')).to_have_value("2")
+                    if preset.startswith("stock") or preset in ("switch", "timed"):
                         assert symbols == "@liquid100"
                     else:
                         assert len(symbols.split()) == 13

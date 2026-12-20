@@ -980,7 +980,14 @@ function loadStudy(key) {
   const common = {commission: 1, slippage_bps: 5, max_position_pct: 100, cash_reserve_pct: 0,
     rebalance_tolerance_pct: 0, risk_free_rate: 0, benchmark: "SPY"};
   const leaders = {lookback_days: 189, top_n: 5, skip_days: 21, rank_buffer: 5, rebalance_days: 10};
+  const selective = {symbols: "@liquid100", lookback_days: 252, switch_bps: 50, rebalance_tolerance_pct: 2};
   const [id, params] = {
+    switch: ["short-ridge", selective],
+    timed: ["short-ridge", {...selective, exit_after_days: 10}],
+    efficient: ["efficient-trend", {
+      symbols: state.catalog.find(s => s.id === "short-ridge").defaults.symbols,
+      rebalance_tolerance_pct: 2
+    }],
     ridge: ["short-ridge", {lookback_days: 252}],
     stockridge: ["short-ridge", {symbols: "@liquid100", lookback_days: 252}],
     stockbrake: ["market-brake", {
