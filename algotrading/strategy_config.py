@@ -20,6 +20,7 @@ PARAMETERS = {
     "rebalance_tolerance_pct": (float, 0, 20),
     "risk_free_rate": (float, 0, 1),
     "skip_days": (int, 0, 252),
+    "switch_bps": (float, 0, 1000),
     "rank_buffer": (int, 0, 1000),
     "market_window": (int, 2, 2520),
     "weak_cash_pct": (float, 0, 95),
@@ -80,10 +81,21 @@ CATALOG = {
             "volatility_target_pct": 15.0,
         },
     ),
+    "efficient-trend": (
+        "Trend efficiency",
+        "Short term",
+        {"lookback_days": 20, "rebalance_days": 5, "top_n": 4, "rank_buffer": 8},
+    ),
+    "trend-pullback": (
+        "Trend pullback",
+        "Short term",
+        {"lookback_days": 20, "rebalance_days": 5, "top_n": 4, "rank_buffer": 8},
+    ),
     "short-ridge": (
         "Short-term ridge",
         "Short term",
         {
+            "switch_bps": 0.0,
             "symbols": "SPY QQQ IWM TLT GLD XLE XLF XLI XLK XLP XLU XLV XLY",
             "lookback_days": 126,
             "rebalance_days": 5,
@@ -207,6 +219,8 @@ def validate_parameters(strategy, parameters=None):
                 f"{key} must be {'an integer ' if kind is int else ''}between {minimum} and {maximum}"
             )
         result[key] = kind(numeric)
+    if strategy in ("efficient-trend", "trend-pullback") and result["lookback_days"] < 4:
+        raise ValueError("Price path strategies require at least four sessions")
     if strategy == "short-ridge" and not (
         60 <= result["lookback_days"] <= 504 and result["rebalance_days"] <= 10
     ):
@@ -221,6 +235,7 @@ def validate_parameters(strategy, parameters=None):
         "market_window",
         "weak_cash_pct",
         "positive_only",
+        "switch_bps",
         "rank_buffer",
         "volatility_days",
         "volatility_target_pct",

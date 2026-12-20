@@ -12,6 +12,7 @@ from .models import MarketBar
 from .nn_models import neural_score, sector_for_symbol
 from .portfolio import PortfolioService
 from .providers import YahooChartMarketDataProvider
+from .short_signals import path_scores, threshold_leaders
 from .strategy_config import CATALOG
 from .universe import normalize_symbol
 
@@ -303,7 +304,8 @@ class ShortRidge(Strategy):
     description = (
         "Refit on recent completed trades using 1, 5 and 20-session returns, intraday "
         "return and range. Rank relative forecasts. The rebalance interval is the forecast "
-        "horizon. Leaders may be held again. Requires two eligible assets. No pretrained weights."
+        "horizon. The switch threshold gives current holdings a forecast bonus in basis points. "
+        "Requires two eligible assets. No pretrained weights."
     )
 
     def __init__(self):
@@ -333,8 +335,49 @@ class ShortRidge(Strategy):
             self.fits.append(audit)
         else:
             self.skipped += 1
-        leaders = sorted(scores, key=lambda s: (-scores[s], s))[: p["top_n"]]
+        held = context.portfolio.state(
+            context.portfolio_name, through=context.current_date
+        ).holdings
+        leaders = threshold_leaders(scores, held, p["top_n"], p.get("switch_bps", 0))
         return _weighted_orders(context, {s: 1 / p["top_n"] for s in leaders})
+
+
+class EfficientTrend(Strategy):
+    name = "efficient-trend"
+    description = (
+        "Rank net price change divided by total absolute daily movement. Smoother climbs "
+        "rank higher. Keep holdings within the extra exit ranks. Falling assets can qualify."
+    )
+    component = 0
+
+    def generate_orders(self, context):
+        p = context.parameters
+        lookback = p["lookback_days"]
+        if not _is_rebalance_date(context, lookback, p["rebalance_days"]):
+            return []
+        scores = {}
+        for symbol in context.symbols:
+            bars = _symbol_bars_ending_on(context.db, symbol, context.start, context.current_date)
+            if len(bars) > lookback:
+                prices = [_bar_price(b) for b in bars[-lookback - 1 :]]
+                scores[symbol] = path_scores(prices)[self.component]
+        held = context.portfolio.state(
+            context.portfolio_name, through=context.current_date
+        ).holdings
+        n = p["top_n"]
+        leaders = retained_leaders(
+            sorted(scores, key=lambda s: (-scores[s], s)), held, n, p["rank_buffer"]
+        )
+        return _weighted_orders(context, {s: 1 / n for s in leaders})
+
+
+class TrendPullback(EfficientTrend):
+    name = "trend-pullback"
+    component = 1
+    description = (
+        "Subtract the last three sessions’ return from the earlier lookback return, then divide "
+        "by daily volatility with a 0.5% floor. Favors a dip after strength. Extra ranks delay exits."
+    )
 
 
 class MeanReversionStrategy(Strategy):
@@ -920,6 +963,8 @@ STRATEGIES: dict[str, Strategy] = {
         MarketBrake(),
         RiskMomentum(),
         ShortRidge(),
+        EfficientTrend(),
+        TrendPullback(),
         MeanReversionStrategy(),
         LowVolatilityStrategy(),
         BreakoutStrategy(),
