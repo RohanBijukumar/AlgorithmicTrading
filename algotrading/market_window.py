@@ -48,9 +48,13 @@ class MarketWindow:
         self.calendars.clear()
         self.contiguous_starts.clear()
 
-    def contiguous_bars(self, symbol, current):
-        bars = self.get_bars(symbol, date.min, current)
-        if not bars or bars[-1].trading_date != current:
+    def contiguous_bars(self, symbol, current, limit=None):
+        if current > self.frontier:
+            return []
+        if symbol not in self.series:
+            self.reload(symbol)
+        end = bisect_right(self.dates[symbol], current)
+        if not end or self.dates[symbol][end - 1] != current:
             return []
         if symbol not in self.contiguous_starts:
             sessions = self.calendars.get("reference")
@@ -72,7 +76,10 @@ class MarketWindow:
                 starts.append(beginning)
                 previous = index
             self.contiguous_starts[symbol] = starts
-        return bars[self.contiguous_starts[symbol][len(bars) - 1] :]
+        start = self.contiguous_starts[symbol][end - 1]
+        if limit is not None:
+            start = max(start, end - limit)
+        return self.series[symbol][start:end]
 
     def get_bars(self, symbol, start, end, **kwargs):
         if symbol not in self.series:

@@ -151,6 +151,12 @@ class EngineTests(unittest.TestCase):
             window.contiguous_bars("AAPL", window.frontier)[0].trading_date, date(2024, 1, 6)
         )
 
+        self.assertEqual(window.contiguous_bars("AAPL", date(2024, 1, 9), 2), [])
+        self.assertEqual(
+            [b.trading_date for b in window.contiguous_bars("AAPL", window.frontier, 2)],
+            [date(2024, 1, 7), date(2024, 1, 8)],
+        )
+
     def test_future_price_changes_do_not_change_earlier_fills(self):
         params = {"lookback_days": 5, "rebalance_days": 5, "top_n": 1, "commission": 0}
         first = self.run_strategy("momentum", params, symbols=["AAPL", "MSFT"])

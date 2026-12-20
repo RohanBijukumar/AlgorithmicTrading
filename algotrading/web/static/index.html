@@ -118,7 +118,10 @@
                 <summary>Research presets</summary>
                 <p class="hint">Load a tested configuration. This sets the strategy, symbols, sizing and costs. Your dates and starting balance stay the same.</p>
                 <div class="symbol-options">
-                  <button type="button" data-study="ridge">Short-term ridge<span>13 ETFs · refit every 5 sessions</span></button>
+                  <button type="button" data-study="ridge">ETF ridge<span>252-session fit · 5-session forecast</span></button>
+                  <button type="button" data-study="quick">Short ETF momentum<span>20-session signal · 30% cash</span></button>
+                  <button type="button" data-study="stockridge">Stock ridge<span>4 stocks · 5-session forecast</span></button>
+                  <button type="button" data-study="stockbrake">Short SPY brake<span>4 stocks · 50-session filter</span></button>
                   <button type="button" data-study="reserve">Fixed reserve<span>5 leaders · 30% cash</span></button>
                   <button type="button" data-study="target">Risk target<span>5 leaders · 20% volatility</span></button>
                   <button type="button" data-study="brake">SPY trend brake<span>50% cash in weak markets</span></button>
@@ -126,7 +129,7 @@
                   <button type="button" data-study="trend">ETF trend<span>SPY · TLT · GLD · SHY</span></button>
                   <button type="button" data-study="reference">Reference<span>10 leaders · 126 sessions</span></button>
                 </div>
-                <p class="hint">Stock studies refresh the list each January. A single run here keeps the initial list. Compare one year at a time. Historical results include survivorship bias.</p>
+                <p class="hint">All four short-term presets trailed equal weight under execution stress. Leaders can stay through multiple rebalances. Stock studies refresh the list each January. A single run here keeps the initial list. Compare one year at a time. Historical results include survivorship bias.</p>
               </details>
               <div class="full-width symbol-picker">
                 <label>Symbols<input id="lab-symbols" name="symbols" value="SPY" required aria-describedby="symbol-help selection-info" autocomplete="off" spellcheck="false"></label>

@@ -99,6 +99,25 @@ def main():
                 page.goto(settings.origin)
                 expect(page.locator("#account-label")).to_have_text("Alice Research")
                 expect(page.locator("#account-logout")).to_be_visible()
+                page.click('[data-view="backtest"]')
+                for preset, strategy, lookback, interval in (
+                    ("ridge", "short-ridge", "252", "5"),
+                    ("quick", "buffered-momentum", "20", "10"),
+                    ("stockridge", "short-ridge", "252", "5"),
+                    ("stockbrake", "market-brake", "20", "5"),
+                ):
+                    page.click("#study-presets summary")
+                    page.click(f'[data-study="{preset}"]')
+                    expect(page.locator("#strategy-select")).to_have_value(strategy)
+                    symbols = page.locator("#lab-symbols").input_value()
+                    if preset.startswith("stock"):
+                        assert symbols == "@liquid100"
+                    else:
+                        assert len(symbols.split()) == 13
+                    for field, value in [("lookback_days", lookback), ("rebalance_days", interval)]:
+                        expect(page.locator(f'#backtest-form [name="{field}"]')).to_have_value(
+                            value
+                        )
                 page.click('[data-view="portfolio"]')
                 expect(page.locator("#portfolio-table")).to_contain_text("Alice private account")
                 name = f"Browser {width}"

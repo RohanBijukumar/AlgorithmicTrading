@@ -981,7 +981,17 @@ function loadStudy(key) {
     rebalance_tolerance_pct: 0, risk_free_rate: 0, benchmark: "SPY"};
   const leaders = {lookback_days: 189, top_n: 5, skip_days: 21, rank_buffer: 5, rebalance_days: 10};
   const [id, params] = {
-    ridge: ["short-ridge", {}],
+    ridge: ["short-ridge", {lookback_days: 252}],
+    stockridge: ["short-ridge", {symbols: "@liquid100", lookback_days: 252}],
+    stockbrake: ["market-brake", {
+      symbols: "@liquid100", lookback_days: 20, skip_days: 1, top_n: 4,
+      rank_buffer: 2, rebalance_days: 5, market_window: 50
+    }],
+    quick: ["buffered-momentum", {
+      symbols: state.catalog.find(s => s.id === "short-ridge").defaults.symbols,
+      lookback_days: 20, skip_days: 1, top_n: 4, rank_buffer: 2, positive_only: 1,
+      rebalance_days: 10, cash_reserve_pct: 30
+    }],
     reserve: ["buffered-momentum", {...leaders, positive_only: 1, cash_reserve_pct: 30}],
     target: ["risk-momentum", {...leaders, volatility_days: 63, volatility_target_pct: 20}],
     trend: ["multi-horizon-trend", {}],

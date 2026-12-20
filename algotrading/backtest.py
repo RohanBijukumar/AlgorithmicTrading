@@ -311,14 +311,21 @@ class ShortRidge(Strategy):
         self.skipped = 0
 
     def generate_orders(self, context):
-        from .short_ridge import forecast
+        from .short_ridge import FEATURE_DAYS, forecast
 
         p = context.parameters
         horizon = p["rebalance_days"]
         if not _is_rebalance_date(context, 0, horizon):
             return []
+        from .market_window import MarketWindow
+
+        limit = p["lookback_days"] + FEATURE_DAYS + horizon + 2
         histories = {
-            s: _symbol_bars_ending_on(context.db, s, context.start, context.current_date)
+            s: (
+                context.db.contiguous_bars(s, context.current_date, limit)
+                if isinstance(context.db, MarketWindow)
+                else _symbol_bars_ending_on(context.db, s, context.start, context.current_date)
+            )
             for s in sorted(set(context.symbols))
         }
         scores, audit = forecast(histories, context.current_date, p["lookback_days"], horizon)
