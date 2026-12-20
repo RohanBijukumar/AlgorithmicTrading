@@ -35,6 +35,12 @@ class WalkForwardTests(unittest.TestCase):
         ):
             self.assertIsNone(score("nn_stock_pattern_v1", [0] * 7, date(2024, 1, 1), {}))
 
+    def test_noncanonical_fold_date_fails_closed(self):
+        registry = copy.deepcopy(load_registry())
+        registry["folds"][0]["members"][0]["trained_from"] = "1900-02-31"
+        with self.assertRaises(ValueError):
+            validate_registry(registry)
+
     def test_boundary_leakage_fails_closed(self):
         registry = copy.deepcopy(load_registry())
         fold = registry["folds"][0]

@@ -783,17 +783,24 @@ class HybridStrategy(Strategy):
     def generate_orders(self, context: StrategyContext) -> list[Order]:
         from .simulation import SimulationBroker
 
-        viable = [
-            name
-            for name in self.candidates
-            if name != "moving-average" or len(context.symbols) == 1
-        ]
         state = self._states.get(context.portfolio_name)
         if state is None:
-            initial = self._random_initial_strategy(context, viable)
+            # A later IPO must not alter the initial candidate set or seed draw.
+            opening = [
+                s
+                for s in context.symbols
+                if context.db.get_bars(s, context.current_date, context.current_date)
+            ]
+            if not opening:
+                return []
+            viable = [
+                name for name in self.candidates if name != "moving-average" or len(opening) == 1
+            ]
+            initial = self._random_initial_strategy(replace(context, symbols=opening), viable)
             cash = context.portfolio.ledger.starting_cash
             state = {
                 "active": initial,
+                "opening": opening,
                 "wins": {name: 0 for name in viable},
                 "days": 0,
                 "shadows": {},
@@ -820,6 +827,10 @@ class HybridStrategy(Strategy):
         desired = {}
         for name, shadow in state["shadows"].items():
             broker = shadow["broker"]
+            for symbol in list(broker.ledger.holdings):
+                listing = getattr(context.db, "listings", {}).get(symbol)
+                if listing and listing[1] == context.current_date:
+                    broker.settle_exit(symbol, context.current_date, listing[2])
             broker.execute(shadow["pending"], context.current_date)
             value = broker.value(name, context.current_date).total_value
             child_params = dict(context.parameters)
@@ -828,6 +839,7 @@ class HybridStrategy(Strategy):
             child = replace(
                 context,
                 portfolio=broker,
+                symbols=state["opening"] if name == "moving-average" else context.symbols,
                 portfolio_name=name,
                 parameters=child_params,
                 progress=None,

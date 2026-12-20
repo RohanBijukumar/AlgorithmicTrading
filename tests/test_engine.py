@@ -195,6 +195,29 @@ class EngineTests(unittest.TestCase):
         trade = self.db.get_trades(self.db.get_portfolio(result.portfolio_name)["id"])[0]
         self.assertEqual(trade.execution_date, date(2024, 2, 2))
 
+    def test_hybrid_ignores_later_ipo_when_choosing_initial_candidate(self):
+        with self.db.connect() as conn:
+            conn.execute(
+                "DELETE FROM market_bars WHERE symbol='MSFT' AND trading_date<'2024-02-01'"
+            )
+            conn.commit()
+        from algotrading.backtest import HybridStrategy
+
+        observed = []
+
+        def select(strategy, context, viable):
+            observed.append((list(context.symbols), list(viable)))
+            return "moving-average"
+
+        with patch.object(HybridStrategy, "_random_initial_strategy", select):
+            for end in [date(2024, 1, 30), date(2024, 2, 20)]:
+                self.run_strategy(
+                    "hybrid", {"short_window": 2, "long_window": 4}, ["MSFT", "AAPL"], end=end
+                )
+        self.assertEqual(observed[0], observed[1])
+        self.assertEqual(observed[1][0], ["AAPL"])
+        self.assertIn("moving-average", observed[1][1])
+
     def test_hybrid_is_reproducible(self):
         params = {"lookback_days": 5, "rebalance_days": 5, "top_n": 1, "seed": 43}
         a = self.run_strategy("hybrid", params, ["AAPL", "MSFT"])
