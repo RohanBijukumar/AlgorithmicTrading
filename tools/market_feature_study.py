@@ -19,7 +19,7 @@ GROUPS = {
 }
 
 
-def predictions(histories, day, external):
+def training_panel(histories, day):
     bars = {
         s: b[-279:] for s, b in histories.items() if len(b) >= 279 and b[-1].trading_date == day
     }
@@ -37,12 +37,21 @@ def predictions(histories, day, external):
     )
     y = (y - y.mean(axis=1, keepdims=True)).ravel()
     x = np.array([[features(b, i) for b in bars.values()] for i in [*indices, 278]])
-    market = np.array([external[dates[i]] for i in [*indices, 278]])
+    return bars, [dates[i] for i in [*indices, 278]], x, y
+
+
+def predictions(histories, day, external):
+    bars, days, x, y = training_panel(histories, day)
+    market = np.array([external[d] for d in days])
     # Market-wide levels alone add the same score to every stock. Interact lagged
     # observations with each stock's momentum and intraday range instead.
     interactions = market[:, None, :] * x[:, :, [1, 1, 1, 1, 1, 4, 4, 4]]
+    return score_groups(bars, x, y, interactions, GROUPS)
+
+
+def score_groups(bars, x, y, interactions, groups):
     out = {}
-    for name, cols in GROUPS.items():
+    for name, cols in groups.items():
         design = np.concatenate((x, interactions[:, :, list(cols)]), axis=2)
         train = design[:-1].reshape(len(y), -1)
         z = (train - train.mean(axis=0)) / np.maximum(1e-8, train.std(axis=0))
