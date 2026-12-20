@@ -7,9 +7,13 @@ I have a cleaner, more user-friendly readme in the works, but for now, this is s
 
 A local research workspace for historical market data, simulated portfolios, and strategy backtesting. The web UI and CLI share the same SQLite database. No brokerage account, cloud service, or paid API is required. This is a simulator, not a live execution system.
 
+[**Turnover, holding periods and new strategies**](docs/turnover/README.md)
+
+Try **Selective ridge**, **Timed ridge** and **ETF efficiency** in Strategy Lab. Lower turnover improved several historical results, but most exposure in the highest-return stock rule came after ten sessions. All six rules that rotated out of existing positions every five sessions lost money at the median under simulated execution stress.
+
 [**Short-term study and leakage tests**](docs/short/README.md)
 
-Strategy Lab now offers ETF ridge, Stock ridge, Short ETF momentum and Short SPY brake. Ridge fits from scratch at each decision and forecasts the next 1–10 sessions. None of the short-term settings beat equal weight under median execution stress.
+Strategy Lab now offers ETF ridge, Stock ridge, Short ETF momentum and Short SPY brake. Ridge fits from scratch at each decision and forecasts the next 1–10 sessions. None of the initial short-term settings beat equal weight under median execution stress.
 
 [**Second study and findings**](docs/round2/README.md) · [Interactive parameter grid](docs/round2/explorer.html)
 
