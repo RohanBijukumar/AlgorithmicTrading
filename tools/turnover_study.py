@@ -1,0 +1,149 @@
+"""Matched weekly decisions on five staggered calendars with independent ledgers."""
+
+import csv
+from collections import defaultdict
+from concurrent.futures import ProcessPoolExecutor
+from datetime import date
+from pathlib import Path
+
+import numpy as np
+
+from algotrading.activity import rank_activity
+from algotrading.backtest import StrategyContext, _weighted_orders, retained_leaders
+from algotrading.market_window import MarketWindow
+from algotrading.short_ridge import forecast
+from algotrading.short_signals import path_scores, threshold_leaders
+from algotrading.simulation import SimulationBroker, adjusted_price
+from tools.order_study import execute, ticket
+from tools.robustness import SEEDS, RecentDB
+from tools.short_study import BASKET, END, START
+
+OUT = Path("docs/turnover")
+# (score, holdings, incumbent hurdle in bps or extra ranks, rebalance band in %)
+CASES = [
+    ("ridge", 4, 0, 0),
+    ("ridge", 4, 0, 2),
+    ("ridge", 4, 50, 2),
+    ("ridge", 4, 100, 2),
+    ("ridge", 4, 200, 2),
+    ("ridge", 10, 100, 2),
+    *[
+        (signal, n, 2 * n, 2)
+        for signal in ("momentum", "efficient", "pullback", "quiet")
+        for n in (4, 10)
+    ],
+]
+CAPITAL = 100000
+
+
+def signals(w, day, symbols):
+    histories = {s: w.contiguous_bars(s, day, 279) for s in symbols}
+    ridge, audit = forecast(histories, day, 252, 5)
+    if not audit or audit["last_label"] >= str(day):
+        raise ValueError("Incomplete or leaked fit")
+    scores = dict(ridge=ridge, efficient={}, pullback={}, quiet={}, momentum={})
+    for s, bars in histories.items():
+        if len(bars) < 21:
+            continue
+        p = list(map(adjusted_price, bars[-21:]))
+        scores["momentum"][s] = p[-1] / p[0] - 1
+        scores["efficient"][s], scores["pullback"][s], scores["quiet"][s] = path_scores(p)
+    return scores
+
+
+def account(w, days, baskets, plans, case, seed):
+    signal, n, buffer, band = case
+    p = dict(
+        commission=2 if seed else 1, slippage_bps=25 if seed else 5, rebalance_tolerance_pct=band
+    )
+    b = SimulationBroker(w, 0, signal, CAPITAL, p)
+    q = []
+    counters = defaultdict(int)
+    values = [CAPITAL]
+    stale = 0
+    for i, day in enumerate(days):
+        w.frontier = day
+        if q:
+            if seed > 0:
+                q = execute(q, b, i, day, seed, counters)
+            else:
+                b.execute(q, day)
+                q = []
+        value = b.value(signal, day)
+        values.append(value.total_value)
+        stale += any(
+            w.get_bar_on_or_before(s, day).trading_date != day for s in value.holding_values
+        )
+        if i not in plans:
+            continue
+        q = []
+        scores = plans[i][signal]
+        held = b.ledger.holdings
+        if signal == "ridge":
+            leaders = threshold_leaders(scores, held, n, buffer)
+        else:
+            ranking = sorted(scores, key=lambda s: (-scores[s], s))
+            leaders = retained_leaders(ranking, held, n, buffer)
+        c = StrategyContext(w, b, signal, day, baskets[day.year], START, END, p)
+        orders = _weighted_orders(c, {s: 1 / n for s in leaders})
+        if seed > 0:
+            for o in orders:
+                bars = w.contiguous_bars(o.symbol, day, 20)
+                if len(bars) == 20:
+                    q.append(ticket(o, bars, i + 3, 0.02))
+                else:
+                    counters["blocked"] += 1
+        else:
+            q = orders
+    wealth = np.array(values)
+    cut = next(i for i, d in enumerate(days) if d.year == 2020)
+    return dict(
+        signal=signal,
+        n=n,
+        buffer=buffer,
+        band=band,
+        seed=seed,
+        growth=(wealth[-1] / CAPITAL) ** (1 / 19) - 1,
+        drawdown=min(wealth / np.maximum.accumulate(wealth)) - 1,
+        early=(wealth[cut] / CAPITAL) ** (1 / 13) - 1,
+        later=(wealth[-1] / wealth[cut]) ** (1 / 6) - 1,
+        turnover=sum(t.shares * t.execution_price for t in b.trades) / wealth.mean() / 19,
+        fills=len(b.trades),
+        stale=stale,
+        blocked=counters["blocked"],
+    )
+
+
+def study(task):
+    market, phase = task
+    db = RecentDB(2007)
+    baskets = {
+        y: (rank_activity(db, date(y, 1, 1), "liquid", 100)[0] if market == "stocks" else BASKET)
+        for y in range(2007, 2026)
+    }
+    w = MarketWindow(db, sorted(set().union(*baskets.values(), {"SPY"})), END)
+    days = w.trading_dates(START, END, ["SPY"])
+    plans = {}
+    for i, day in enumerate(days[:-1]):
+        w.frontier = day
+        if not i or day.year != days[i - 1].year:
+            first = i
+        if (i - first) % 5 == phase:
+            plans[i] = signals(w, day, baskets[day.year])
+    print(market, phase, len(plans), flush=True)
+    rows = [
+        dict(market=market, phase=phase, **account(w, days, baskets, plans, case, seed))
+        for case in CASES
+        for seed in (0, -1, *SEEDS)
+    ]
+    with (OUT / f"{market}-{phase}.csv").open("w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=rows[0], lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+    print(market, phase, "complete", flush=True)
+
+
+if __name__ == "__main__":
+    OUT.mkdir(parents=True, exist_ok=True)
+    with ProcessPoolExecutor(max_workers=4) as pool:
+        list(pool.map(study, [(m, i) for i in [0, 2, 1, 3, 4] for m in ("stocks", "etfs")]))
