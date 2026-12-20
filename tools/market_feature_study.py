@@ -82,6 +82,7 @@ def run(phase):
 
 
 if __name__ == "__main__":
+    load()  # Download once before starting workers on a fresh checkout.
     with ProcessPoolExecutor(max_workers=3) as pool:
         rows = [row for batch in pool.map(run, range(5)) for row in batch]
     with (OUT / "results.csv").open("w", newline="") as f:

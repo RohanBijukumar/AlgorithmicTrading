@@ -4,13 +4,14 @@ import argparse
 import csv
 import hashlib
 import json
-from datetime import date
+from datetime import UTC, date, datetime
 from math import isfinite
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from algotrading.providers import YahooChartMarketDataProvider
 from algotrading.simulation import adjusted_price
+from algotrading.updates import daily_target
 
 SYMBOLS = ("SPY", "QQQ", "IWM", "TLT", "GLD", "^VIX", "^TNX")
 COLUMNS = (
@@ -30,6 +31,8 @@ END = date(2025, 12, 31)
 
 def panel(series):
     """Emit only past-session observations. Never backfill from a future close."""
+    if any(series[s].keys() - series["SPY"].keys() for s in ("QQQ", "IWM", "TLT", "GLD")):
+        raise ValueError("Missing SPY reference session")
     calendar = sorted(series["SPY"])
     history = []
     rows = []
@@ -120,6 +123,8 @@ def download(end):
 
 def load(end=END):
     path = ROOT / f"{end}.csv"
+    if not path.exists() or not path.with_suffix(".json").exists():
+        download(end)
     meta = json.loads(path.with_suffix(".json").read_text())
     if hashlib.sha256(path.read_bytes()).hexdigest() != meta["sha256"]:
         raise ValueError("Market panel does not match its download manifest")
@@ -135,5 +140,7 @@ def load(end=END):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--through", type=date.fromisoformat, default=END)
+    parser.add_argument(
+        "--through", type=date.fromisoformat, default=daily_target(datetime.now(UTC))
+    )
     print(json.dumps(download(parser.parse_args().through), indent=2))
