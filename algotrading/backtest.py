@@ -298,6 +298,38 @@ class RiskMomentum(BufferedMomentum):
     )
 
 
+class ShortRidge(Strategy):
+    name = "short-ridge"
+    description = (
+        "Refit on recent completed trades using 1, 5 and 20-session returns, intraday "
+        "return and range. Rank relative forecasts. The rebalance interval is the forecast "
+        "horizon. Leaders may be held again. Requires two eligible assets. No pretrained weights."
+    )
+
+    def __init__(self):
+        self.fits = []
+        self.skipped = 0
+
+    def generate_orders(self, context):
+        from .short_ridge import forecast
+
+        p = context.parameters
+        horizon = p["rebalance_days"]
+        if not _is_rebalance_date(context, 0, horizon):
+            return []
+        histories = {
+            s: _symbol_bars_ending_on(context.db, s, context.start, context.current_date)
+            for s in sorted(set(context.symbols))
+        }
+        scores, audit = forecast(histories, context.current_date, p["lookback_days"], horizon)
+        if audit:
+            self.fits.append(audit)
+        else:
+            self.skipped += 1
+        leaders = sorted(scores, key=lambda s: (-scores[s], s))[: p["top_n"]]
+        return _weighted_orders(context, {s: 1 / p["top_n"] for s in leaders})
+
+
 class MeanReversionStrategy(Strategy):
     name = "mean-reversion"
     description = "Rebalance into the worst N symbols by lookback return every N trading days."
@@ -868,6 +900,7 @@ STRATEGIES: dict[str, Strategy] = {
         BufferedMomentum(),
         MarketBrake(),
         RiskMomentum(),
+        ShortRidge(),
         MeanReversionStrategy(),
         LowVolatilityStrategy(),
         BreakoutStrategy(),

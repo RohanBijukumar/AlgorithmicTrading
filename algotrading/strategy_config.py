@@ -80,6 +80,16 @@ CATALOG = {
             "volatility_target_pct": 15.0,
         },
     ),
+    "short-ridge": (
+        "Short-term ridge",
+        "Short term",
+        {
+            "symbols": "SPY QQQ IWM TLT GLD XLE XLF XLI XLK XLP XLU XLV XLY",
+            "lookback_days": 126,
+            "rebalance_days": 5,
+            "top_n": 4,
+        },
+    ),
     "mean-reversion": (
         "Short-term reversal",
         "Experimental",
@@ -197,6 +207,12 @@ def validate_parameters(strategy, parameters=None):
                 f"{key} must be {'an integer ' if kind is int else ''}between {minimum} and {maximum}"
             )
         result[key] = kind(numeric)
+    if strategy == "short-ridge" and not (
+        60 <= result["lookback_days"] <= 504 and result["rebalance_days"] <= 10
+    ):
+        raise ValueError(
+            "Short-term ridge needs 60–504 training sessions and a 1–10 session horizon"
+        )
     if strategy == "multi-horizon-trend" and result["lookback_days"] < 4:
         raise ValueError("Three-horizon trend needs at least four lookback sessions")
     if strategy == "moving-average" and result["short_window"] >= result["long_window"]:

@@ -58,6 +58,14 @@ def preflight(service, strategy_name, symbols, start, end, starting_cash=100000,
     lookback = max(
         params.get("lookback_days", params.get("long_window", 0)), params.get("volatility_days", 0)
     )
+    if strategy_name == "short-ridge":
+        from .short_ridge import FEATURE_DAYS
+
+        lookback += FEATURE_DAYS + params["rebalance_days"] + 1
+        warnings.append(
+            "Rolling ridge uses only labels ending before each decision. Assets need complete "
+            "history through that close. Missing slots stay in cash. Basket choice can still bias results."
+        )
     warmup_missing = [s for s in available if counts[s]["warmup_sessions"] < lookback]
     if warmup_missing:
         warnings.append(
@@ -89,6 +97,8 @@ def preflight(service, strategy_name, symbols, start, end, starting_cash=100000,
             )
         if available == ["SHY"]:
             reference_error = "At least one non-reserve asset must have prices."
+    if strategy_name == "short-ridge" and len(set(available)) < 2:
+        reference_error = "Short-term ridge needs prices for at least two distinct assets."
     if reference_error:
         ready = False
         warnings.append(reference_error)
@@ -141,6 +151,7 @@ def preflight(service, strategy_name, symbols, start, end, starting_cash=100000,
         "symbols": available,
         "missing_symbols": missing,
         "warmup_missing": warmup_missing,
+        "warmup_sessions": lookback,
         "warnings": warnings,
         "parameters": params,
         "coverage": [{**coverage[s], **counts.get(s, {})} for s in selected if s in coverage],
@@ -302,6 +313,8 @@ def run_backtest(
         pending = strategy.generate_orders(context) if index < len(dates) - 1 else []
     if cancelled and cancelled():
         raise BacktestCancelled("Backtest cancelled")
+    if strategy_name == "short-ridge" and strategy.skipped:
+        warnings.append(f"Insufficient contiguous histories at {strategy.skipped} ridge decisions.")
     if strategy_name == "market-brake" and strategy.skipped:
         warnings.append(
             f"Skipped {strategy.skipped} rebalance decisions because SPY history was incomplete."
@@ -378,6 +391,8 @@ def run_backtest(
     }
     if _strategy_model_names(strategy_name):
         summary["model_artifacts"] = [window.neural_audit]
+    if strategy_name == "short-ridge":
+        summary["rolling_fits"] = strategy.fits
     if check["ranking"]:
         summary["ranking"] = check["ranking"]
         if "metric" not in check["ranking"]:

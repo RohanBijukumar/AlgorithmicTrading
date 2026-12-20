@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from datetime import date
 from functools import lru_cache
 from math import isfinite, tanh
 from pathlib import Path
@@ -29,6 +30,17 @@ def validate_registry(registry):
         if len(fold["members"]) != 3:
             raise ValueError("walk-forward fold requires three ensemble members")
         for member in fold["members"]:
+            for field in (
+                "trained_from",
+                "trained_through",
+                "last_training_label_date",
+                "validation_start",
+                "validation_end",
+                "last_validation_label_date",
+            ):
+                value = member.get(field)
+                if not isinstance(value, str) or date.fromisoformat(value).isoformat() != value:
+                    raise ValueError("Invalid neural fold date")
             if not (
                 member["trained_from"]
                 <= member["trained_through"]
