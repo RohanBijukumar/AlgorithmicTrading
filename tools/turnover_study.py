@@ -9,7 +9,12 @@ from pathlib import Path
 import numpy as np
 
 from algotrading.activity import rank_activity
-from algotrading.backtest import StrategyContext, _weighted_orders, retained_leaders
+from algotrading.backtest import (
+    StrategyContext,
+    _weighted_orders,
+    retained_leaders,
+    volatility_scale,
+)
 from algotrading.market_window import MarketWindow
 from algotrading.short_ridge import forecast
 from algotrading.short_signals import path_scores, threshold_leaders
@@ -51,16 +56,20 @@ def signals(w, day, symbols):
     return scores
 
 
-def account(w, days, baskets, plans, case, seed):
+def account(w, days, baskets, plans, case, seed, *, max_age=0, target=0, reserve=0, measure=False):
     signal, n, buffer, band = case
     p = dict(
         commission=2 if seed else 1, slippage_bps=25 if seed else 5, rebalance_tolerance_pct=band
     )
+    p["cash_reserve_pct"] = reserve
     b = SimulationBroker(w, 0, signal, CAPITAL, p)
     q = []
     counters = defaultdict(int)
     values = [CAPITAL]
     stale = 0
+    entered = {}
+    durations = []
+    invested = aged = 0.0
     for i, day in enumerate(days):
         w.frontier = day
         if q:
@@ -74,18 +83,36 @@ def account(w, days, baskets, plans, case, seed):
         stale += any(
             w.get_bar_on_or_before(s, day).trading_date != day for s in value.holding_values
         )
+        if signal == "ridge":
+            for s in list(entered):
+                if s not in value.holding_values:
+                    durations.append(i - entered.pop(s))
+            for s, v in value.holding_values.items():
+                age = i - entered.setdefault(s, i) + 1
+                invested += v / value.total_value
+                if age > 10:
+                    aged += v / value.total_value
         if i not in plans:
             continue
         q = []
         scores = plans[i][signal]
         held = b.ledger.holdings
         if signal == "ridge":
+            if max_age:
+                scores = {s: v for s, v in scores.items() if i - entered.get(s, i) + 1 < max_age}
             leaders = threshold_leaders(scores, held, n, buffer)
         else:
             ranking = sorted(scores, key=lambda s: (-scores[s], s))
             leaders = retained_leaders(ranking, held, n, buffer)
         c = StrategyContext(w, b, signal, day, baskets[day.year], START, END, p)
-        orders = _weighted_orders(c, {s: 1 / n for s in leaders})
+        scale = 1.0
+        if target and leaders:
+            returns = []
+            for symbol in leaders:
+                prices = [adjusted_price(b) for b in w.contiguous_bars(symbol, day, 21)]
+                returns.append([b / a - 1 for a, b in zip(prices, prices[1:])])
+            scale = volatility_scale(returns, target)
+        orders = _weighted_orders(c, {s: scale / n for s in leaders})
         if seed > 0:
             for o in orders:
                 bars = w.contiguous_bars(o.symbol, day, 20)
@@ -97,7 +124,15 @@ def account(w, days, baskets, plans, case, seed):
             q = orders
     wealth = np.array(values)
     cut = next(i for i, d in enumerate(days) if d.year == 2020)
+    diagnostics = {}
+    if measure:
+        diagnostics.update(
+            median_sessions=float(np.median(durations)) if durations else 0,
+            after_ten=aged / invested if invested else 0,
+            exposure=invested / len(days),
+        )
     return dict(
+        **diagnostics,
         signal=signal,
         n=n,
         buffer=buffer,
