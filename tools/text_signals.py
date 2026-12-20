@@ -6,6 +6,7 @@ import io
 import json
 import re
 import shutil
+import ssl
 import urllib.request
 from collections import Counter, defaultdict
 from datetime import UTC, date, datetime
@@ -27,9 +28,6 @@ POS = set(
 NEG = set(
     "miss missed misses worse bearish bear underperform underperforms downgraded downgrades downgrade lowered lowers lower cut cuts loss losses decline declines falling falls fell drop drops plunge plunges weak weaker warning warns negative slumps crash crashes sell sells downside overpriced overvalued short puts fraud probe lawsuit lawsuits bankruptcy recall recalls dilution default".split()
 )
-AMBIGUOUS = set(
-    "ALL ONE NOW ARE CAN ANY FOR THE NEW CEO SEC USA ETF GDP DD YOLO RAM BIG LOW HIGH GOOD LOVE IT BUY SELL HOLD PUT CALL TAX HAS RIP IMO WOW TOP OUT DAY WAY TOO END RUN MAX PRO PLAY OPEN LIFE FREE HOT SAFE FUN BRO GOLD OIL BANK LONG SHORT LIVE NEXT REAL GO UP MOON RED CAR LAND PAY".split()
-)
 
 
 def sentiment(title):
@@ -45,14 +43,22 @@ def sentiment(title):
 
 
 def mention(title, symbols):
-    matches = set()
-    for token in re.findall(r"(?<![\w])\$?[A-Za-z]{1,5}(?![\w])", title):
-        s = token.lstrip("$").upper()
-        if s in symbols and (
-            token.startswith("$") or (token.isupper() and len(s) >= 3 and s not in AMBIGUOUS)
-        ):
-            matches.add(s)
-    return next(iter(matches)) if len(matches) == 1 else None
+    matches = set(re.findall(r"(?<![\w])\$([A-Z]{1,5})(?!\w|\.[A-Z])", title.upper()))
+    if len(matches) != 1:
+        return None
+    symbol = matches.pop()
+    return symbol if symbol in symbols else None
+
+
+def open_public(url, timeout):
+    context = ssl.create_default_context()
+    try:
+        import certifi
+    except ImportError:
+        pass
+    else:
+        context.load_verify_locations(certifi.where())
+    return urllib.request.urlopen(url, timeout=timeout, context=context)
 
 
 def archive(owner):
@@ -60,7 +66,7 @@ def archive(owner):
     if not path.exists():
         url = f"https://www.kaggle.com/api/v1/datasets/download/{owner}/{SOURCES[owner]}"
         with (
-            urllib.request.urlopen(url, timeout=90) as res,
+            open_public(url, timeout=90) as res,
             NamedTemporaryFile(dir=ROOT, delete=False) as f,
         ):
             shutil.copyfileobj(res, f)

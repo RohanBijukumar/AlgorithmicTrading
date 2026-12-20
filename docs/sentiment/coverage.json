@@ -1,0 +1,16 @@
+{
+  "news": {
+    "raw": 1407328,
+    "retained": 276354
+  },
+  "partner": {
+    "raw": 1845559,
+    "retained": 189522
+  },
+  "forum": {
+    "raw": 53187,
+    "retained": 2392
+  },
+  "miguelaenlle": "bc3f451f02a32f61ab93e2d7dcaafa633702a83e91c74220ecf4145abbeb2e30",
+  "gpreda": "429dc2a8df230127cdd88a5478a4e0d8e517dee310ed31fcac2609f7396e021f"
+}
