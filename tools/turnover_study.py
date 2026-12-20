@@ -83,7 +83,7 @@ def account(w, days, baskets, plans, case, seed, *, max_age=0, target=0, reserve
         stale += any(
             w.get_bar_on_or_before(s, day).trading_date != day for s in value.holding_values
         )
-        if signal == "ridge":
+        if measure or max_age:
             for s in list(entered):
                 if s not in value.holding_values:
                     durations.append(i - entered.pop(s))
@@ -97,9 +97,11 @@ def account(w, days, baskets, plans, case, seed, *, max_age=0, target=0, reserve
         q = []
         scores = plans[i][signal]
         held = b.ledger.holdings
+        if max_age:
+            scores = {
+                s: v for s, v in scores.items() if s not in entered or i - entered[s] + 1 < max_age
+            }
         if signal == "ridge":
-            if max_age:
-                scores = {s: v for s, v in scores.items() if i - entered.get(s, i) + 1 < max_age}
             leaders = threshold_leaders(scores, held, n, buffer)
         else:
             ranking = sorted(scores, key=lambda s: (-scores[s], s))
