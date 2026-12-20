@@ -38,13 +38,16 @@ def cases():
             yield rule, h, 5 if rule == "mean-reversion" else 20
 
 
-def replay(case):
+def replay(case, panel=None, costs_only=False):
     rule, h, lookback = case
     symbols = ["SPY"] if rule == "buy-and-hold" else BASKET
-    w = MarketWindow(Database(SNAPSHOT), symbols, END)
-    days = w.trading_dates(START, END, symbols=symbols)
-    if any(w.trading_dates(START, END, symbols=[s]) != days for s in symbols):
-        raise ValueError("Incomplete ETF observation panel")
+    if panel:
+        w, days, baskets = panel
+    else:
+        w = MarketWindow(Database(SNAPSHOT), symbols, END)
+        days = w.trading_dates(START, END, symbols=symbols)
+        if any(w.trading_dates(START, END, symbols=[s]) != days for s in symbols):
+            raise ValueError("Incomplete ETF observation panel")
     kwargs = {"rebalance_days": h} if h else {}
     if lookback:
         kwargs.update(top_n=4, lookback_days=lookback)
@@ -57,9 +60,9 @@ def replay(case):
     if rule == "market-brake":
         kwargs.update(market_window=50)
     accounts = []
-    for seed in (0, *SEEDS):
+    for seed in (0,) if costs_only else (0, *SEEDS):
         params = validate_parameters(rule, kwargs)
-        if seed:
+        if seed or costs_only:
             params.update(commission=2, slippage_bps=25)
         accounts.append(
             (
@@ -72,9 +75,13 @@ def replay(case):
                 defaultdict(int),
             )
         )
+    first = 0
     for i, day in enumerate(days):
         w.frontier = day
-        decide = i % max(1, h) == 0 and i + 1 < len(days) and (h or not i)
+        if panel and (not i or day.year != days[i - 1].year):
+            symbols = baskets[day.year]
+            first = i
+        decide = (i - first) % max(1, h) == 0 and i + 1 < len(days) and (h or not i)
         if decide and rule == "short-ridge":
             scores, audit = forecast(
                 {s: w.contiguous_bars(s, day) for s in symbols}, day, lookback, h
@@ -92,7 +99,7 @@ def replay(case):
             if not decide:
                 continue
             q.clear()
-            c = StrategyContext(w, b, rule, day, symbols, START, END, params)
+            c = StrategyContext(w, b, rule, day, symbols, days[first], END, params)
             orders = (
                 _weighted_orders(c, {s: 0.25 for s in leaders})
                 if rule == "short-ridge"
@@ -100,8 +107,9 @@ def replay(case):
             )
             if seed:
                 q.extend(
-                    ticket(o, w.contiguous_bars(o.symbol, day), i + min(3, h or 3), 0.02)
+                    ticket(o, bars, i + min(3, h or 3), 0.02)
                     for o in orders
+                    if len(bars := w.contiguous_bars(o.symbol, day, 20)) == 20
                 )
             else:
                 q.extend(orders)
