@@ -7,6 +7,10 @@ I have a cleaner, more user-friendly readme in the works, but for now, this is s
 
 A local research workspace for historical market data, simulated portfolios, and strategy backtesting. The web UI and CLI share the same SQLite database. No brokerage account, cloud service, or paid API is required. This is a simulator, not a live execution system.
 
+[**Yahoo market features and matched results**](docs/market-features/README.md)
+
+Eight lagged inputs from five ETFs, VIX and the 10-year Treasury yield are available in the research tools. The combined model trailed the original in both holding regimes.
+
 [**Turnover, holding periods and new strategies**](docs/turnover/README.md)
 
 Try **Selective ridge**, **Timed ridge** and **ETF efficiency** in Strategy Lab. Lower turnover improved several historical results, but most exposure in the highest-return stock rule came after ten sessions. All six rules that rotated out of existing positions every five sessions lost money at the median under simulated execution stress.
