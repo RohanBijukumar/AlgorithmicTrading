@@ -56,13 +56,16 @@ class MarketWindow:
         end = bisect_right(self.dates[symbol], current)
         if not end or self.dates[symbol][end - 1] != current:
             return []
+        if symbol == "^VIX":
+            # Index-only holidays must not introduce gaps in tradable histories.
+            return self.series[symbol][end - 1 : end]
         if symbol not in self.contiguous_starts:
             sessions = self.calendars.get("reference")
             if sessions is None:
                 sessions = {
                     d: i
                     for i, d in enumerate(
-                        sorted({d for dates in self.dates.values() for d in dates})
+                        sorted({d for s, dates in self.dates.items() if s != "^VIX" for d in dates})
                     )
                 }
                 self.calendars["reference"] = sessions

@@ -8,6 +8,7 @@ from time import perf_counter
 
 from .analytics import monthly_returns, performance_metrics
 from .market_window import MarketWindow
+from .regimes import REFERENCES
 from .simulation import BacktestCancelled, SimulationBroker, adjusted_price
 from .strategy_config import validate_parameters
 
@@ -58,6 +59,11 @@ def preflight(service, strategy_name, symbols, start, end, starting_cash=100000,
     lookback = max(
         params.get("lookback_days", params.get("long_window", 0)), params.get("volatility_days", 0)
     )
+    if strategy_name == "regime-rotation":
+        lookback = 252
+        warnings.append(
+            "Regime rotation may trade SPY, TLT, GLD and SHY outside the stock list. Missing defensive allocations remain in cash."
+        )
     if strategy_name == "short-ridge":
         from .short_ridge import FEATURE_DAYS
 
@@ -74,6 +80,28 @@ def preflight(service, strategy_name, symbols, start, end, starting_cash=100000,
     if missing:
         warnings.append(f"{len(missing)} selected symbols have no prices in this window.")
     reference_error = None
+    if strategy_name == "regime-rotation":
+        spy = counts.get("SPY", {})
+        if not any(s not in REFERENCES for s in selected):
+            reference_error = (
+                "Choose a stock basket such as @liquid100 alongside the automatic defensive funds."
+            )
+        elif (
+            not spy.get("test_sessions")
+            or spy.get("warmup_sessions", 0) + spy.get("test_sessions", 0) < 200
+        ):
+            reference_error = "Regime rotation needs SPY prices and 200 sessions of history."
+        elif not any(
+            s not in REFERENCES and counts[s]["warmup_sessions"] + counts[s]["test_sessions"] >= 55
+            for s in available
+        ):
+            reference_error = (
+                "Regime rotation needs at least 55 sessions for a stock in the basket."
+            )
+        missing_funds = [s for s in REFERENCES[1:-1] if not counts.get(s, {}).get("test_sessions")]
+        if missing_funds:
+            warnings.append("Missing defensive prices for " + ", ".join(missing_funds) + ".")
+
     if strategy_name == "market-brake":
         reference = counts.get("SPY", {})
         if (
@@ -145,7 +173,11 @@ def preflight(service, strategy_name, symbols, start, end, starting_cash=100000,
     return {
         "ready": ready,
         "reference_error": reference_error,
-        "reference_symbols": ["SPY"] if strategy_name == "market-brake" else [],
+        "reference_symbols": list(REFERENCES)
+        if strategy_name == "regime-rotation"
+        else ["SPY"]
+        if strategy_name == "market-brake"
+        else [],
         "ranking": ranking,
         "requested_symbols": selected,
         "symbols": available,
@@ -202,10 +234,23 @@ def run_backtest(
 
         window.neural_registry = load_registry() or {}
         window.neural_audit = audit_registry(window.neural_registry)
-    dates = window.trading_dates(start, end, symbols=selected)
+    dates = window.trading_dates(
+        start,
+        end,
+        symbols=selected + list(REFERENCES[:-1])
+        if strategy_name == "regime-rotation"
+        else selected,
+    )
     exits = {}
     for symbol, (listed, exit_on, price) in window.listings.items():
-        if symbol in selected and exit_on and start <= exit_on <= end:
+        if (
+            (
+                symbol in selected
+                or (strategy_name == "regime-rotation" and symbol in REFERENCES[:-1])
+            )
+            and exit_on
+            and start <= exit_on <= end
+        ):
             exits.setdefault(exit_on, []).append((symbol, price))
     dates = sorted(set(dates).union(exits))
     if len(dates) < 2:
@@ -328,6 +373,14 @@ def run_backtest(
         warnings.append(
             f"Skipped {strategy.skipped} rebalance decisions because SPY history was incomplete."
         )
+    if strategy_name == "regime-rotation":
+        if strategy.skipped:
+            warnings.append(f"Skipped {strategy.skipped} reviews with incomplete SPY history.")
+        missing_vix = sum(r["signals"]["vix"] is None for r in strategy.history)
+        if missing_vix:
+            warnings.append(
+                f"VIX missing at {missing_vix} reviews. Used realized volatility without a VIX signal."
+            )
     if stale:
         warnings.append(
             f"Held symbols marked at previous available prices on missing sessions: {', '.join(sorted(stale))}. These marks may understate losses or drawdowns."
@@ -400,6 +453,8 @@ def run_backtest(
     }
     if _strategy_model_names(strategy_name):
         summary["model_artifacts"] = [window.neural_audit]
+    if strategy_name == "regime-rotation":
+        summary["regime_history"] = strategy.history
     if strategy_name == "short-ridge":
         summary["rolling_fits"] = strategy.fits
     if check["ranking"]:

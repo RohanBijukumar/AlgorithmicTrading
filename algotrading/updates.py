@@ -92,7 +92,7 @@ def update_plan(db: Database, now: datetime, request: dict):
                AND provider='yahoo' AND interval='1d' ORDER BY trading_date LIMIT 1) AS first,
               (SELECT trading_date FROM market_bars WHERE symbol=s.symbol
                AND provider='yahoo' AND interval='1d' ORDER BY trading_date DESC LIMIT 1) AS last
-            FROM symbols s WHERE active=1 ORDER BY s.symbol
+            FROM symbols s WHERE active=1 OR s.symbol='^VIX' ORDER BY s.symbol
         """).fetchall()
         gaps = {}
         if selected:

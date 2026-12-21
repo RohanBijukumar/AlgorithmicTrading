@@ -255,6 +255,7 @@ def evaluate_year(year):
         not in {
             "buffered-momentum",
             "market-brake",
+            "regime-rotation",
             "risk-momentum",
             "multi-horizon-trend",
         }  # Preserve the first study roster.

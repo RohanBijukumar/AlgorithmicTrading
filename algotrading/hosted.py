@@ -184,6 +184,10 @@ def validate_work(path, body, handler):
             symbols = set(selected + [body.get("benchmark") or "SPY"])
             if body.get("strategy") == "market-brake":
                 symbols.add("SPY")
+            if body.get("strategy") == "regime-rotation":
+                from .regimes import REFERENCES
+
+                symbols.update(REFERENCES)
             # Replay loads pre-start history too; bound actual input rows, not just window length.
             with handler.database.connect() as conn:
                 count = conn.execute(
@@ -309,7 +313,8 @@ def create_app(settings=None, verifier=None):
                 finally:
                     runtime.request_slots.release()
             elif (
-                path in ("/", "/index.html", "/app.js", "/styles.css", "/lucide.min.js", "/mono.woff2")
+                path
+                in ("/", "/index.html", "/app.js", "/styles.css", "/lucide.min.js", "/mono.woff2")
                 and not mutation
             ):
                 file = STATIC_DIR / ("index.html" if path == "/" else path.lstrip("/"))

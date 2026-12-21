@@ -15,7 +15,7 @@ def run_record(row, compact=False):
     record["parameters"] = json.loads(record.pop("parameters_json"))
     record["result_summary"] = json.loads(record.pop("result_summary_json") or "{}")
     if compact:
-        for key in ("benchmark_points", "attribution", "monthly_returns"):
+        for key in ("benchmark_points", "attribution", "monthly_returns", "regime_history"):
             record["result_summary"].pop(key, None)
     return record
 

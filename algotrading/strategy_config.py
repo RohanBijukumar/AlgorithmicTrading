@@ -3,6 +3,7 @@
 from math import isfinite
 
 PARAMETERS = {
+    "transition_pct": (float, 1, 100),
     "short_window": (int, 1, 2520),
     "long_window": (int, 2, 2520),
     "lookback_days": (int, 1, 2520),
@@ -54,6 +55,18 @@ CATALOG = {
             "top_n": 10,
             "rank_buffer": 5,
             "positive_only": 0,
+        },
+    ),
+    "regime-rotation": (
+        "Regime rotation",
+        "Experimental",
+        {
+            "symbols": "@liquid100",
+            "rebalance_days": 5,
+            "top_n": 5,
+            "rank_buffer": 5,
+            "volatility_target_pct": 15.0,
+            "transition_pct": 50.0,
         },
     ),
     "market-brake": (
@@ -236,6 +249,7 @@ def validate_parameters(strategy, parameters=None):
     if strategy == "moving-average" and result["short_window"] >= result["long_window"]:
         raise ValueError("moving-average requires short_window < long_window")
     for key in (
+        "transition_pct",
         "market_window",
         "weak_cash_pct",
         "positive_only",

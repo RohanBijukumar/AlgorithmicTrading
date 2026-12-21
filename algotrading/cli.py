@@ -235,6 +235,11 @@ def _backtest_commands(subparsers: argparse._SubParsersAction) -> None:
         type=float,
         help="ridge forecast advantage required to replace a holding in basis points",
     )
+    run.add_argument(
+        "--transition-pct",
+        type=float,
+        help="Percent of the remaining strategy mix change applied per review",
+    )
     run.add_argument("--market-window", type=int, help="SPY moving average sessions")
     run.add_argument(
         "--weak-cash-pct", type=float, help="minimum cash reserve percent below the SPY average"

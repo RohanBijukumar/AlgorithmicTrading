@@ -233,6 +233,10 @@ class Database:
                 "UPDATE symbols SET asset_type='etf' WHERE symbol=?", [(s,) for s in ETF_SYMBOLS]
             )
 
+            # Reference data is available to the regime model, outside trading baskets.
+            conn.execute("""INSERT OR IGNORE INTO symbols(symbol,provider_symbol,asset_type,active)
+                         VALUES ('^VIX','^VIX','index',0)""")
+
     def add_symbol(
         self,
         symbol: str,
@@ -280,7 +284,7 @@ class Database:
         with self.connect() as conn:
             return conn.execute(
                 """
-                SELECT * FROM symbols WHERE symbol=? AND (active=1 OR
+                SELECT * FROM symbols WHERE symbol=? AND (active=1 OR symbol='^VIX' OR
                 EXISTS(SELECT 1 FROM listing_periods WHERE symbol=?) OR
                 EXISTS(SELECT 1 FROM cap_history WHERE symbol=?))
             """,

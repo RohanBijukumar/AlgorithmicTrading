@@ -12,6 +12,7 @@ from .models import MarketBar
 from .nn_models import neural_score, sector_for_symbol
 from .portfolio import PortfolioService
 from .providers import YahooChartMarketDataProvider
+from .regimes import RegimeRotation
 from .short_signals import path_scores, threshold_leaders
 from .strategy_config import CATALOG
 from .universe import normalize_symbol
@@ -971,6 +972,7 @@ STRATEGIES: dict[str, Strategy] = {
         MomentumStrategy(),
         BufferedMomentum(),
         MarketBrake(),
+        RegimeRotation(),
         RiskMomentum(),
         ShortRidge(),
         EfficientTrend(),
@@ -1071,6 +1073,9 @@ class BacktestService:
         return self._resolve_symbols(symbols), None
 
     def sync_symbols(self, symbols, start):
+        if any(normalize_symbol(s) == "^VIX" for s in symbols):
+            others = [s for s in symbols if normalize_symbol(s) != "^VIX"]
+            return (self._selection_with_activity(others, start)[0] if others else []) + ["^VIX"]
         return self._selection_with_activity(symbols, start)[0]
 
     def _resolve_symbols(self, symbols: list[str]) -> list[str]:

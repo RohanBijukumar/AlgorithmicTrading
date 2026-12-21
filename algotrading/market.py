@@ -43,7 +43,7 @@ class MarketService:
                 symbol = normalize_symbol(raw_symbol)
                 symbol_row = (
                     self.db.historical_symbol(symbol)
-                    if starts is not None
+                    if starts is not None or symbol == "^VIX"
                     else self.db.get_symbol(symbol)
                 )
                 if not symbol_row:
