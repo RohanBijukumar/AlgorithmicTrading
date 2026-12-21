@@ -128,6 +128,12 @@ def main():
         capture(WATCH)
     except Exception as e:
         errors.append(str(e))
+    try:
+        from tools.forward import collect
+
+        collect(WATCH, len(errors))
+    except Exception as e:
+        errors.append(str(e))
     if errors:
         raise RuntimeError(errors)
 
