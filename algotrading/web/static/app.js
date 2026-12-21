@@ -183,8 +183,9 @@ async function confirmDelete(message) {
 }
 
 function navigate(view, refresh = true) {
+  const events = view === "events";
+  if (events) view = "backtest";
   if (!Object.hasOwn(names, view)) view = "overview";
-  if (view === "backtest" && !refresh) eventPanel(false);
   state.view = view;
   $$(".view").forEach(el => el.classList.toggle("active", el.id === "view-" + view));
   $$(".nav-tab").forEach(el => {
@@ -202,7 +203,8 @@ function navigate(view, refresh = true) {
   }[view];
   history.replaceState(null, "", "#" + view);
   $("#chart-tooltip-layer").hidden = true;
-  if (refresh) refreshCurrent().catch(e => toast(e.message));
+  if (view === "backtest") eventPanel(events);
+  else if (refresh) refreshCurrent().catch(e => toast(e.message));
   requestAnimationFrame(redrawCharts);
 }
 async function refreshCurrent() {
@@ -1391,6 +1393,7 @@ async function compareRuns() {
 
 let eventRequest = 0, eventRows = [];
 function eventPanel(active) {
+  history.replaceState(null, "", active ? "#events" : "#backtest");
   $("#event-panel").hidden = !active;
   $("#portfolio-panel").hidden = active;
   for (const tab of $$("#lab-switch button")) {
@@ -1832,7 +1835,16 @@ async function init() {
       }
     });
     window.addEventListener("online", checkPrices);
+    const refreshEvents = () => {
+      const form = $("#event-form");
+      if (!document.hidden && state.view === "backtest" && !$("#event-panel").hidden &&
+          ["minute", "forward"].includes(form.elements.mode.value) && !form.contains(document.activeElement)) {
+        compareEvents();
+      }
+    };
+    setInterval(refreshEvents, 15 * 60 * 1000);
     document.addEventListener("visibilitychange", () => {
+      refreshEvents();
       if (!document.hidden) checkPrices();
     });
     if (!sync) checkPrices();

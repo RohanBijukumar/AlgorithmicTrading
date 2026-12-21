@@ -7,6 +7,10 @@ I have a cleaner, more user-friendly readme in the works, but for now, this is s
 
 A local research workspace for historical market data, simulated portfolios, and strategy backtesting. The web UI and CLI share the same SQLite database. No brokerage account, cloud service, or paid API is required. This is a simulator, not a live execution system.
 
+[**Strategy Lab → Event studies**](docs/articles/event-lab.md)
+
+Compare earnings surprises and locally trained article models with price, volatility and liquidity filters. Inspect forward observations, test opening delays and export event-level results. The historical studies work offline.
+
 [**Full articles, earnings surprises and automatic collection**](docs/articles/README.md)
 
 Compare titles and full text on the same stories, inspect 420 simulated portfolios and see how the collector records when information first became available locally.
