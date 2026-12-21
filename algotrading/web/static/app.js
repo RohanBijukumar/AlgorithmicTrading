@@ -33,7 +33,7 @@ const state = {
 };
 const seriesColor = (i, resolve = false) => {
   const shade = name => resolve ? color(name) : "var(--" + name + ")";
-  const palette = [shade("accent"), shade("info"), shade("ok"), shade("danger"),
+  const palette = [shade("accent"), "#be8540", "#9080c9", "#499baf",
     "#b68bce", "#e09368", "#73b0aa", "#9594d0", "#adad71", "#c578a1", "#8da6a9", "#bb936b"];
   return palette[i % palette.length];
 };
@@ -285,7 +285,7 @@ async function loadOverview() {
   $("#ov-symbols").textContent = data.symbols.toLocaleString();
   $("#ov-covered").textContent = data.covered_symbols + " with stored data";
   $("#ov-bars").textContent = data.bars.toLocaleString();
-  $("#ov-range").textContent = data.first_date ? data.first_date + " to " + data.last_date : "No data downloaded";
+  $("#ov-range").textContent = data.first_date ? data.first_date.replaceAll("-", "‑") + " to " + data.last_date.replaceAll("-", "‑") : "No data downloaded";
   $("#ov-runs").textContent = data.runs;
   $("#ov-portfolios").textContent = data.portfolios;
   $("#first-run").hidden = data.bars > 0;
@@ -325,9 +325,9 @@ function showLatest({run, equity, trades}, mode) {
     button.setAttribute("aria-pressed", String(active));
   });
   drawSeries("#overview-chart", [{
-    name: title, color: loss ? "var(--danger)" : "var(--plot)",
+    name: title, color: "var(--danger)",
     points: equity.map(p => ({date: p.date, value: loss ? p.drawdown : p.total_value}))
-  }], {title, percent: loss, points: equity, trades, overview: true});
+  }], {title, percent: loss, points: equity, trades, overview: true, origin: loss ? 0 : run.parameters?.starting_cash ?? summary.start_value ?? equity[0]?.total_value});
 }
 
 async function loadUniverse() {
@@ -566,7 +566,7 @@ async function loadBars(symbols, from, to, metric = "price") {
     ctx = canvas.getContext("2d");
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.fillStyle = color("muted");
-  ctx.font = "13px RobotoMono, monospace";
+  ctx.font = "13px system-ui, sans-serif";
   ctx.fillText("Loading...", 30, 40);
   const results = await Promise.allSettled(symbols.map(async symbol => {
     const {
@@ -615,6 +615,10 @@ function tooltipRow(label, value) {
   return "<div><span>" + esc(label) + "</span><span>" + esc(value) + "</span></div>";
 }
 
+function gainKey(label) {
+  return '<b>' + esc(label) + '</b><span class="positive">+ Gain</span><span class="negative">− Loss</span>';
+}
+
 function drawSeries(selector, series, options = {}) {
   state.charts.set(selector, {
     series,
@@ -630,12 +634,22 @@ function drawSeries(selector, series, options = {}) {
     el.innerHTML = '<div class="chart-empty">No chart data</div>';
     return;
   }
+  const origin = options.origin;
+  const signed = Number.isFinite(origin);
+  const key = document.createElement("div");
+  key.className = "chart-key";
+  if (signed) {
+    key.innerHTML = options.percent ? '<span class="negative">Below previous peak</span>' :
+      gainKey("Start " + money(origin));
+    if (usable[1]?.dashed) key.innerHTML += '<span class="benchmark-key">Benchmark</span>';
+    el.replaceChildren(key);
+  }
   const width = el.clientWidth,
-    height = el.clientHeight || 280,
+    height = Math.max(135, (el.clientHeight || 280) - key.offsetHeight),
     pad = {
       left: 62,
       right: 17,
-      top: options.overview ? 14 : 37,
+      top: options.overview || signed ? 14 : 37,
       bottom: 32
     };
   const dates = [...new Set(usable.flatMap(s => s.points.map(p => p.date)))].sort(),
@@ -647,6 +661,10 @@ function drawSeries(selector, series, options = {}) {
     min = Math.min(min, 0);
     max = Math.max(max, 0);
   }
+  if (signed) {
+    min = Math.min(min, origin);
+    max = Math.max(max, origin);
+  }
   const margin = (max - min) * .09 || Math.max(1, Math.abs(max) * .01);
   min -= margin;
   max = options.overview && options.percent ? 0 : max + margin;
@@ -655,29 +673,42 @@ function drawSeries(selector, series, options = {}) {
     format = options.percent ? pct : compactMoney;
   const title = esc(options.title || "Portfolio value over time");
   let svg = `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${title}">`;
-  if (options.overview) {
-    svg += `<defs><linearGradient id="equity-fill" x2="0" y2="100%">
-      <stop stop-color="${usable[0].color}" stop-opacity=".23"/>
-      <stop offset="1" stop-color="${usable[0].color}" stop-opacity=".01"/>
+  const paintId = el.id + "-direction";
+  if (signed) {
+    const split = Math.max(0, Math.min(1, y(origin) / height));
+    svg += `<defs><linearGradient id="${paintId}" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="0" y2="${height}">
+      <stop offset="${split}" stop-color="var(--ok)"/>
+      <stop offset="${split}" stop-color="var(--danger)"/>
     </linearGradient></defs>`;
-  } else svg += `<text x="${pad.left}" y="18" class="chart-title">${title}</text>`;
+  } else if (!options.overview) svg += `<text x="${pad.left}" y="18" class="chart-title">${title}</text>`;
   for (let i = 0; i < 4; i++) {
     const v = max - (max - min) * i / 3,
       yy = y(v);
     svg += '<line x1="' + pad.left + '" y1="' + yy + '" x2="' + (width - pad.right) + '" y2="' + yy + '" class="chart-grid"/><text x="2" y="' + (yy + 4) + '" class="chart-label">' + esc(format(v)) + '</text>';
   }
-  chartTickIndexes(dates.length, options.overview && width < 480 ? 3 : 5).forEach(i => {
+  chartTickIndexes(dates.length, width < 480 ? 3 : 5).forEach(i => {
     const label = options.overview ? dates[i].slice(0, 7) : width < 600 ? dates[i].slice(5).replace("-", "/") : dates[i];
     svg += '<text x="' + x(i) + '" y="' + (height - 8) + '" text-anchor="' + (i === 0 ? "start" : i === dates.length - 1 ? "end" : "middle") + '" class="chart-label">' + label + '</text>';
   });
+  if (signed) svg += `<line class="chart-origin" x1="${pad.left}" x2="${width-pad.right}" y1="${y(origin)}" y2="${y(origin)}"/>`;
   usable.forEach((s, index) => {
     const pts = sample(s.points),
       line = pts.map(p => x(dateIndex.get(p.date)).toFixed(1) + "," + y(p.value).toFixed(1)).join(" ");
-    if (index === 0 && usable.length === 1) svg += '<polygon points="' + x(dateIndex.get(pts[0].date)) + ',' + (height - pad.bottom) + ' ' + line + ' ' + x(dateIndex.get(pts.at(-1).date)) + ',' + (height - pad.bottom) + '" fill="' + (options.overview ? "url(#equity-fill)" : options.percent ? color("negative-bg") : color("positive-bg")) + '"/>';
-    svg += '<polyline points="' + line + '" fill="none" stroke="' + s.color + '" stroke-width="2" stroke-linejoin="round"' + (s.dashed ? ' stroke-dasharray="4 4"' : "") + '/>';
+    const paint = signed && index === 0 ?
+      (options.percent ? "var(--danger)" : `url(#${paintId})`) : s.color;
+    if (signed && index === 0) {
+      const base = y(origin);
+      svg += `<polygon points="${x(dateIndex.get(pts[0].date))},${base} ${line} ${x(dateIndex.get(pts.at(-1).date))},${base}" fill="${paint}" fill-opacity=".11"/>`;
+    }
+    svg += `<polyline points="${line}" fill="none" stroke="${paint}" stroke-width="${s.dashed ? 1.6 : 2.2}" stroke-linejoin="round" ${s.dashed ? 'stroke-dasharray="5 4"' : ""}/>`;
+    if (pts.length === 1) svg += `<circle cx="${x(dateIndex.get(pts[0].date))}" cy="${y(pts[0].value)}" r="3" fill="var(--ink)"/>`;
   });
   svg += '<line data-hover x1="0" x2="0" y1="' + pad.top + '" y2="' + (height - pad.bottom) + '" class="chart-hover-line" visibility="hidden"/><rect data-hitbox x="' + pad.left + '" y="' + pad.top + '" width="' + (width - pad.left - pad.right) + '" height="' + (height - pad.top - pad.bottom) + '" fill="transparent"/></svg>';
   el.innerHTML = svg;
+  if (signed) {
+    el.prepend(key);
+    el.querySelector("svg").style.height = height + "px";
+  }
   const hitbox = el.querySelector("[data-hitbox]"),
     hover = el.querySelector("[data-hover]");
   const maps = usable.map(s => new Map(s.points.map(p => [p.date, p])));
@@ -693,6 +724,7 @@ function drawSeries(selector, series, options = {}) {
     usable.forEach((s, i) => {
       const point = maps[i].get(day);
       if (point) html += tooltipRow(s.name, options.percent ? pct(point.value) : money(point.value));
+      if (i === 0 && point && signed && origin > 0) html += tooltipRow("Since start", pct(point.value / origin - 1));
     });
     if (options.points) {
       const point = options.points.find(p => p.date === day);
@@ -708,12 +740,13 @@ function drawSeries(selector, series, options = {}) {
   });
 }
 
-function renderPortfolioChart(points, trades = [], selector = "#portfolio-value-chart", benchmark = false) {
-  const end = points?.at(-1)?.total_value,
-    first = points?.[0]?.total_value;
+function renderPortfolioChart(points, trades = [], selector = "#portfolio-value-chart", benchmark = false, startingCash = null) {
+  const first = points?.[0];
+  const origin = startingCash ?? (Number.isFinite(first?.return) && first.return > -1 ?
+    first.total_value / (1 + first.return) : first?.total_value);
   const series = [{
     name: "Portfolio",
-    color: end >= first ? color("ok") : color("danger"),
+    color: "var(--ink)",
     points: (points || []).map(p => ({
       date: p.date,
       value: p.total_value
@@ -721,7 +754,7 @@ function renderPortfolioChart(points, trades = [], selector = "#portfolio-value-
   }];
   if (benchmark) series.push({
     name: "Benchmark",
-    color: color("info"),
+    color: "var(--info)",
     dashed: true,
     points: points.map(p => ({
       date: p.date,
@@ -729,6 +762,7 @@ function renderPortfolioChart(points, trades = [], selector = "#portfolio-value-
     }))
   });
   drawSeries(selector, series, {
+    origin,
     points,
     trades
   });
@@ -753,7 +787,7 @@ function drawMarket() {
   canvas.height = Math.round(height * dpr);
   ctx.scale(dpr, dpr);
   ctx.clearRect(0, 0, width, height);
-  ctx.font = "11px RobotoMono, monospace";
+  ctx.font = "11px system-ui, sans-serif";
   ctx.fillStyle = color("muted");
   const metric = state.marketMetric;
   const series = state.bars.map((s, i) => ({
@@ -781,6 +815,8 @@ function drawMarket() {
     min -= Math.max(1, min * .01);
     max += Math.max(1, max * .01);
   }
+  const baseline = series.length === 1 && ["price","return","open","close","high","low"].includes(metric)
+    ? (metric === "return" ? 0 : series[0].points[0][metric]) : null;
   const pad = {
     left: 62,
     right: 16,
@@ -814,6 +850,21 @@ function drawMarket() {
     }
     ctx.setLineDash([]);
   }
+  if (baseline != null) {
+    const yy = y(baseline);
+    const gradient = ctx.createLinearGradient(0, 0, 0, height);
+    const split = Math.min(1, Math.max(0, yy / height));
+    gradient.addColorStop(split, color("ok"));
+    gradient.addColorStop(split, color("danger"));
+    series[0].color = gradient;
+    ctx.setLineDash([5, 5]);
+    ctx.strokeStyle = color("muted");
+    ctx.beginPath();
+    ctx.moveTo(pad.left, yy);
+    ctx.lineTo(width - pad.right, yy);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
   series.forEach(s => {
     ctx.strokeStyle = s.color;
     ctx.lineWidth = 1.8;
@@ -825,12 +876,13 @@ function drawMarket() {
     ctx.stroke();
   });
   ctx.fillStyle = color("muted");
-  chartTickIndexes(dates.length).forEach(i => {
+  chartTickIndexes(dates.length, width < 480 ? 3 : 5).forEach(i => {
     ctx.textAlign = i === 0 ? "left" : i === dates.length - 1 ? "right" : "center";
     ctx.fillText(width < 600 ? dates[i].slice(5).replace("-", "/") : dates[i], x(dates[i]), height - 8);
   });
   ctx.textAlign = "left";
-  $("#price-chart-legend").innerHTML = series.map(s => '<span class="legend-item"><span class="legend-swatch" style="background:' + s.color + '"></span>' + esc(s.symbol) + '</span>').join("");
+  $("#price-chart-legend").innerHTML = baseline != null ?
+    gainKey(series[0].symbol + " · Start " + format(baseline)) : series.map(s => '<span class="legend-item"><span class="legend-swatch" style="background:' + s.color + '"></span>' + esc(s.symbol) + '</span>').join("");
   const base = ctx.getImageData(0, 0, canvas.width, canvas.height),
     maps = series.map(s => new Map(s.points.map(p => [p.date, p])));
   canvas.onpointermove = event => {
@@ -876,6 +928,7 @@ function drawMarket() {
     ctx.arc(x(day), y(bar[metric]), 4, 0, Math.PI * 2);
     ctx.fill();
     let html = "<strong>" + esc(s.symbol) + " / " + day + "</strong>" + tooltipRow(METRICS[metric], format(bar[metric]));
+    if (baseline > 0) html += tooltipRow("Since start", pct(bar[metric] / baseline - 1));
     for (const field of ["open", "high", "low", "close", "price"]) html += tooltipRow(field === "price" ? "Adjusted close" : field[0].toUpperCase() + field.slice(1), money(bar[field]));
     html += tooltipRow("RSI (14)", fixed(bar.rsi)) + tooltipRow("Volume", bar.volume.toLocaleString());
     showTooltip(event.clientX, event.clientY, html);
@@ -889,6 +942,7 @@ async function loadPortfolios() {
   const {
     portfolios
   } = await api("/api/portfolios");
+  state.startingCash = new Map(portfolios.map(p => [p.name, p.starting_cash]));
   $("#portfolio-count").textContent = portfolios.length;
   $("#portfolio-table").innerHTML = portfolios.map(p => '<tr class="selectable" data-portfolio="' + esc(p.name) + '"><td><button class="symbol-button" data-portfolio="' + esc(p.name) + '" title="Inspect ' + esc(p.name) + '">' + esc(p.name) + '</button></td><td>' + money(p.starting_cash) + '</td><td>' + p.created_at.slice(0, 10) + '</td><td><button class="table-button danger" data-delete-portfolio="' + esc(p.name) + '" title="Delete portfolio" aria-label="Delete portfolio">' + icon("trash-2") + '</button></td></tr>').join("") || '<tr><td colspan="4" class="muted">No portfolios yet</td></tr>';
   if (!state.selectedPortfolio && portfolios.length) await selectPortfolio(portfolios[0].name);
@@ -917,7 +971,7 @@ async function selectPortfolio(name, asOf = today()) {
   delete state.tables.trades;
   renderHoldings();
   renderTrades();
-  renderPortfolioChart(h.points, state.trades);
+  renderPortfolioChart(h.points, state.trades, "#portfolio-value-chart", false, state.startingCash?.get(name));
 }
 
 function renderHoldings() {
@@ -958,6 +1012,9 @@ async function loadRankings() {
 }
 
 function describeSelection() {
+  const inputs = $("#backtest-form").elements;
+  $("#cost-note").textContent = money(Number(inputs.commission.value)) + " per order · " +
+    (Number(inputs.slippage_bps.value) / 100).toFixed(3).replace(/0$/, "") + "% slippage";
   const value = $("#lab-symbols").value.trim().toLowerCase();
   const start = $("#backtest-form").elements.from.value;
   const info = $("#selection-info");
@@ -1203,7 +1260,8 @@ async function watchBacktest(id) {
         $("#bt-trades").textContent = job.latest.trades_executed;
         $("#bt-progress").value = 100 * job.latest.completed_days / job.latest.total_days;
         if (performance.now() - lastChart > 750 || job.status !== "running") {
-          renderPortfolioChart(job.points, [], "#backtest-value-chart");
+          const initial = job.latest.total_return > -1 ? job.latest.total_value / (1 + job.latest.total_return) : null;
+          renderPortfolioChart(job.points, [], "#backtest-value-chart", false, initial);
           lastChart = performance.now();
         }
       }
@@ -1229,7 +1287,7 @@ async function watchBacktest(id) {
             }
           };
           const report = await api("/api/backtests/" + result.run_id + "/report");
-          renderPortfolioChart(report.equity, report.trades, "#backtest-value-chart", true);
+          renderPortfolioChart(report.equity, report.trades, "#backtest-value-chart", true, report.run.parameters?.starting_cash);
           toast("Backtest " + result.run_id + " saved.");
           await loadRuns();
         } else {
@@ -1329,13 +1387,13 @@ function renderReport(mode = "equity") {
       }))
     }], {
       percent: true,
+      origin: 0,
       title: "Drawdown from peak"
     });
     $("#report-legend").innerHTML = '<span class="legend-item">Drawdown / starting capital included in peak</span>';
   } else {
-    renderPortfolioChart(equity, trades, "#report-chart", true);
-    const portfolioColor = color(equity.at(-1)?.total_value >= equity[0]?.total_value ? "ok" : "danger");
-    $("#report-legend").innerHTML = '<span class="legend-item"><span class="legend-swatch" style="background:' + portfolioColor + '"></span>Portfolio</span><span class="legend-item"><span class="legend-swatch" style="background:' + color("info") + '"></span>' + esc(s.benchmark_symbol || "Benchmark") + ' / frictionless buy &amp; hold</span>';
+    renderPortfolioChart(equity, trades, "#report-chart", true, run.parameters?.starting_cash);
+    $("#report-legend").textContent = (s.benchmark_symbol || "Benchmark") + " uses buy and hold without trading costs.";
   }
   $("#monthly-returns").innerHTML = (s.monthly_returns || []).map(m => '<div class="month-cell ' + sign(m.return) + '"><small>' + esc(m.month) + '</small>' + pct(m.return) + '</div>').join("") || '<span class="muted">Not recorded for legacy runs</span>';
   $("#attribution").innerHTML = '<table><thead><tr><th>Symbol</th><th>P&amp;L</th><th>Contribution</th></tr></thead><tbody>' + (s.attribution || []).map(a => '<tr><td>' + esc(a.symbol) + '</td><td class="' + sign(a.total_pnl) + '">' + money(a.total_pnl) + '</td><td class="' + sign(a.contribution) + '">' + pct(a.contribution) + '</td></tr>').join("") + '</tbody></table>';
@@ -1469,7 +1527,23 @@ function exportEvents() {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  const button = $("#theme-toggle");
+  const label = theme === "dark" ? "Light mode" : "Dark mode";
+  button.innerHTML = icon(theme === "dark" ? "sun" : "moon") + label;
+  button.title = "Switch to " + label.toLowerCase();
+  button.setAttribute("aria-label", button.title);
+  decorate();
+}
+
 function bindActions() {
+  on("#start-baseline", "click", () => {
+    if (!state.catalog.length) return toast("Strategies are loading. Try again in a moment.");
+    setStrategy("buy-and-hold", true, {symbols: "SPY", benchmark: "SPY"});
+    $("#backtest-form button[type=submit]").focus();
+    toast("SPY baseline ready. Your dates, starting cash and costs are unchanged.");
+  });
   on("#event-tab", "click", () => eventPanel(true));
   on("#portfolio-tab", "click", () => eventPanel(false));
   on("#event-form", "submit", e => { e.preventDefault(); return compareEvents(); });
@@ -1630,6 +1704,10 @@ function bindActions() {
     const useDefault = $("#lab-symbols").value.trim() === (current?.defaults.symbols || "@liquid100");
     setStrategy(e.target.value, useDefault);
   });
+  $("#backtest-form").addEventListener("invalid", event => {
+    const section = event.target.closest("details");
+    if (section) section.open = true;
+  }, true);
   on("#backtest-form", "input", () => {
     $("#preflight-result").replaceChildren();
     describeSelection();
@@ -1662,12 +1740,9 @@ function bindActions() {
   on("#help-close", "click", () => $("#help-dialog").close());
   on("#theme-toggle", "click", () => {
     const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-    document.documentElement.dataset.theme = next;
     localStorage.setItem("theme", next);
-    $("#theme-toggle").innerHTML = icon(next === "dark" ? "sun" : "moon");
+    applyTheme(next);
     redrawCharts();
-    if (state.report) renderReport();
-    decorate();
   });
   on("#bars-form", "submit", async e => {
     e.preventDefault();
@@ -1777,8 +1852,7 @@ function bindActions() {
   window.addEventListener("hashchange", () => navigate(location.hash.slice(1)));
 }
 async function init() {
-  document.documentElement.dataset.theme = localStorage.getItem("theme") || "dark";
-  $("#theme-toggle").innerHTML = icon(document.documentElement.dataset.theme === "dark" ? "sun" : "moon");
+  applyTheme(localStorage.getItem("theme") || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"));
   $$("#backtest-form [data-param] input, #backtest-form details input").forEach(input => {
     const hint = document.createElement("small");
     hint.textContent = input.title;

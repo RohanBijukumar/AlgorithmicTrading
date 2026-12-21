@@ -4,7 +4,6 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark light">
   <title>AlgorithmicTrading | Research Workspace</title>
-  <link rel="preload" href="/mono.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/styles.css">
   <script src="/lucide.min.js" defer></script>
   <script src="/app.js" defer></script>
@@ -13,7 +12,7 @@
   <a class="skip-link" href="#main">Skip to workspace</a>
   <div class="app-shell">
     <header class="masthead">
-      <a class="brand" href="#overview" title="Open workspace overview"><svg viewBox="0 0 40 32" width="40" height="32" aria-hidden="true"><g stroke="currentColor" fill="none" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"><rect x="2" y="3" width="36" height="26" rx="6"/><path d="M10 17v5m6-11v11m6-7v7m6-13v13"/></g></svg><strong>AlgorithmicTrading</strong></a>
+      <a class="brand" href="#overview" title="Open workspace overview"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="currentColor"/><path d="M7 24h6v-7h8v-6h8M21 25h8" fill="none" stroke="var(--accent-ink)" stroke-width="3" stroke-linejoin="round"/></svg><strong>AlgorithmicTrading</strong></a>
       <nav class="nav-tabs" aria-label="Primary">
         <button class="nav-tab active" data-view="overview" title="Workspace and data readiness"><i data-lucide="layout-dashboard"></i>Overview</button>
         <button class="nav-tab" data-view="market" title="Explore and download price history"><i data-lucide="chart-candlestick"></i>Market</button>
@@ -26,7 +25,7 @@
     <main class="workspace" id="main">
       <header class="topbar">
         <div><h1 id="view-title">Overview</h1><p id="view-subtitle">Your research workspace</p></div>
-        <div class="toolbar"><button class="primary-button" id="new-test" data-go="backtest" title="Configure a new backtest"><i data-lucide="plus"></i>New backtest</button><button class="icon-button" id="theme-toggle" title="Switch color theme" aria-label="Switch color theme"><i data-lucide="sun"></i></button><button class="icon-button" id="refresh-all" title="Refresh current view" aria-label="Refresh current view"><i data-lucide="refresh-cw"></i></button></div>
+        <div class="toolbar"><button class="primary-button" id="new-test" data-go="backtest" title="Configure a new backtest"><i data-lucide="plus"></i>New backtest</button><button class="secondary-button" id="theme-toggle" title="Switch color theme" aria-label="Switch color theme"><i data-lucide="sun"></i></button><button class="icon-button" id="refresh-all" title="Refresh current view" aria-label="Refresh current view"><i data-lucide="refresh-cw"></i></button></div>
       </header>
       <div id="update-status" class="hint" role="status" hidden></div>
       <div id="account-controls" class="account-controls" hidden><span id="account-label"></span><a id="account-logout" class="subtle-button" href="/cdn-cgi/access/logout" title="End this browser's access session"><i data-lucide="log-out"></i>Sign out</a></div>
@@ -145,7 +144,7 @@
               <label class="full-width">Strategy<select name="strategy" id="strategy-select" title="Trading rule to evaluate"></select></label>
               <div class="strategy-context full-width"><span class="badge" id="strategy-category"></span><p id="strategy-description"></p></div>
               <details class="full-width" id="study-presets">
-                <summary>Research presets</summary>
+                <summary>More strategy presets</summary>
                 <p class="hint">Load a tested configuration. This sets the strategy, symbols, sizing and costs. Your dates and starting balance stay the same.</p>
                 <div class="symbol-options">
                   <button type="button" data-study="switch">Selective ridge<span>4 stocks · 50 bps to switch</span></button>
@@ -172,10 +171,10 @@
                   <button type="button" data-selector="@volume100">@volume100<span>Avg. shares traded</span></button>
                   <button type="button" data-selector="@universe">@universe<span>All eligible listings</span></button>
                 </div>
-                <p class="hint" id="symbol-help">Enter tickers separated by spaces or choose one keyword. Replace 100 with any positive whole number. Ranked baskets stay fixed at the start. Both averages use the previous 30 trading sessions.</p>
+                <p class="hint" id="symbol-help">Enter tickers like SPY QQQ or choose a list. Rankings are fixed on the start date. Volume averages use the prior 30 sessions. Change 100 to adjust the list size.</p>
                 <p id="selection-info" role="status" hidden></p>
                 <details id="ranking-tools">
-                  <summary>Historical rankings · market cap</summary>
+                  <summary>Manage historical market cap rankings</summary>
                   <p class="hint">We use the latest ranking on or before your start date, up to 7 days earlier. Later IPOs never replace an exit in a fixed basket.</p>
                   <label>Available snapshots<select id="ranking-dates"><option value="">Choose a start date</option></select></label>
                   <p class="hint">Choosing a snapshot sets From. Import a JSON file with a source, dated USD market caps and optional listing dates. Imports replace matching snapshots and listing records. See README.md for the format.</p>
@@ -204,7 +203,7 @@
               <label data-param="research_interval_days">Research interval<input name="research_interval_days" type="number" min="1" title="Sessions between discovery checks"></label>
               <label data-param="agent_max_researches">Research budget<input name="agent_max_researches" type="number" min="1" max="20" title="Maximum candidate decisions"></label>
               <label data-param="agent_online_research">Online data<select name="agent_online_research" title="Allow bounded Yahoo downloads"><option value="0">Off</option><option value="1">On</option></select></label>
-              <details class="full-width" open><summary title="Execution costs and allocation limits">Costs &amp; risk</summary><div class="form-grid">
+              <details class="full-width" id="cost-controls"><summary title="Execution costs and allocation limits">Trading costs &amp; risk limits<span id="cost-note"></span></summary><div class="form-grid">
                 <label>Fee / order ($)<input name="commission" type="number" value="1" min="0" max="10000" step="any" title="Fixed commission on every fill"></label>
                 <label>Slippage (bps)<input name="slippage_bps" type="number" value="5" min="0" max="1000" step="any" title="Adverse price impact; 1 bp = 0.01%"></label>
                 <label>Position cap (%)<input name="max_position_pct" type="number" value="100" min="1" max="100" step="any" title="Maximum allocation at order sizing; may drift with prices"></label>
@@ -226,7 +225,7 @@
               <div><span>Fills</span><strong id="bt-trades">-</strong><small>Run <span id="bt-run">-</span></small></div>
             </div>
             <progress id="bt-progress" max="100" value="0" aria-label="Backtest progress"></progress>
-            <div class="portfolio-chart" id="backtest-value-chart"><div class="chart-empty"><i data-lucide="chart-line"></i><span>No backtest selected</span></div></div>
+            <div class="portfolio-chart" id="backtest-value-chart"><div class="chart-empty"><i data-lucide="chart-line"></i><strong>Start with a simple comparison</strong><p>Use SPY, a fund tracking the S&amp;P 500, for both the strategy and benchmark. Select Run backtest to see the effect of trading costs. Your dates and budget stay the same.</p><button id="start-baseline" class="secondary-button" type="button">Use SPY baseline</button></div></div>
             <div id="bt-report-actions" class="toolbar" hidden><button class="secondary-button" id="bt-open-report" title="Open full performance report"><i data-lucide="file-chart-column"></i>Full report</button><button class="subtle-button" id="bt-open-portfolio" title="View this run's holdings"><i data-lucide="wallet"></i>Portfolio</button></div>
             <div id="bt-insights" class="metric-row small-metrics"></div>
             <div class="panel-head activity-heading"><h2>Live activity</h2><span id="bt-elapsed">Trades and strategy decisions</span></div><div id="backtest-log" class="activity-log" aria-live="polite"></div>
