@@ -1074,6 +1074,7 @@ function loadStudy(key) {
   const leaders = {lookback_days: 189, top_n: 5, skip_days: 21, rank_buffer: 5, rebalance_days: 10};
   const selective = {symbols: "@liquid100", lookback_days: 252, switch_bps: 50, rebalance_tolerance_pct: 2};
   const [id, params] = {
+    regime: ["regime-rotation", {}],
     switch: ["short-ridge", selective],
     timed: ["short-ridge", {...selective, exit_after_days: 10}],
     efficient: ["efficient-trend", {
@@ -1394,7 +1395,7 @@ async function watchBacktest(id) {
       $("#bt-cancel").hidden = terminal;
       if (job.status === "completed" && job.latest?.completed_days > playback.displayed)
         $("#bt-status").textContent = "Playback";
-      playback.events.push(...job.events.filter(e => ["trade", "strategy_switch", "model_fold", "research", "research_sync", "order_rejected"].includes(e.type)));
+      playback.events.push(...job.events.filter(e => ["trade", "market_regime", "strategy_switch", "model_fold", "research", "research_sync", "order_rejected"].includes(e.type)));
       await followSessions(job, playback, state.hosted ? 1000 : 350);
       $("#bt-status").textContent = job.cancel_requested && !terminal ? "Cancelling" : job.status;
       if (terminal) {
@@ -1524,6 +1525,18 @@ function renderReport(mode = "equity") {
     renderPortfolioChart(equity, trades, "#report-chart", true, run.parameters?.starting_cash);
     $("#report-legend").textContent = (s.benchmark_symbol || "Benchmark") + " uses buy and hold without trading costs.";
   }
+  const reviews = s.regime_history || [];
+  $("#regime-log").hidden = !reviews.length;
+  $("#regime-rows").innerHTML = reviews.map(({date, regime, signals: f, mix, target_invested}) => {
+    const share = value => value == null ? "—" : (value * 100).toFixed(1) + "%";
+    const averages = [20, 50, 200].filter(n => f["above" + n]).join(", ") || "None";
+    const allocation = Object.entries(mix).map(([name, weight]) => name + " " + share(weight)).join(" · ");
+    const change = f.breadth_change == null ? "—" : (100 * f.breadth_change).toFixed(1) + " pp";
+    const cells = [date, regime, averages, share(f.breadth), change, f.vix?.toFixed(1) ?? "—",
+      share(f.realized), f.correlation?.toFixed(2) ?? "—", share(f.drawdown), share(f.recovery),
+      share(1 - target_invested), allocation];
+    return "<tr>" + cells.map(value => "<td>" + esc(value) + "</td>").join("") + "</tr>";
+  }).join("");
   $("#monthly-returns").innerHTML = (s.monthly_returns || []).map(m => '<div class="month-cell ' + sign(m.return) + '"><small>' + esc(m.month) + '</small>' + pct(m.return) + '</div>').join("") || '<span class="muted">Not recorded for legacy runs</span>';
   $("#attribution").innerHTML = '<table><thead><tr><th>Symbol</th><th>P&amp;L</th><th>Contribution</th></tr></thead><tbody>' + (s.attribution || []).map(a => '<tr><td>' + esc(a.symbol) + '</td><td class="' + sign(a.total_pnl) + '">' + money(a.total_pnl) + '</td><td class="' + sign(a.contribution) + '">' + pct(a.contribution) + '</td></tr>').join("") + '</tbody></table>';
   const notes = [...(s.warnings || [])];

@@ -162,6 +162,7 @@
                   <button type="button" data-study="target">Risk target<span>5 leaders · 20% volatility</span></button>
                   <button type="button" data-study="brake">SPY trend brake<span>50% cash in weak markets</span></button>
                   <button type="button" data-study="balanced">Equal weight<span>SPY · TLT · GLD</span></button>
+                  <button type="button" data-study="regime">Regime rotation<span>Six market conditions · 5-session reviews</span></button>
                   <button type="button" data-study="trend">ETF trend<span>SPY · TLT · GLD · SHY</span></button>
                   <button type="button" data-study="reference">Reference<span>10 leaders · 126 sessions</span></button>
                 </div>
@@ -192,6 +193,7 @@
               <label data-param="rebalance_days">Rebalance<input name="rebalance_days" type="number" min="1" title="Sessions between allocation decisions"></label>
               <label data-param="top_n">Positions<input name="top_n" type="number" min="1" title="Maximum number of selected assets"></label>
               <label data-param="positive_only">Eligible returns<select name="positive_only" title="When positive returns are required, leave unfilled positions in cash"><option value="0">All returns</option><option value="1">Positive only</option></select></label>
+              <label data-param="transition_pct">Transition per review (%)<input name="transition_pct" type="number" min="1" max="100" step="any" title="After the first review, move this far toward the new strategy mix each time. 50 closes half the gap, 100 switches immediately."></label>
               <label data-param="market_window">SPY average (sessions)<input name="market_window" type="number" min="2" max="2520" title="Compare SPY with its moving average at each rebalance"></label>
               <label data-param="weak_cash_pct">Weak market cash (%)<input name="weak_cash_pct" type="number" min="0" max="95" step="any" title="Use the larger of this percentage and the normal reserve when SPY is below its average"></label>
               <label data-param="exit_after_days">Exit after (sessions)<input name="exit_after_days" type="number" min="0" max="2520" title="At the first rebalance reaching this holding age, submit a sale for the next open. Zero disables timed sales."></label>
@@ -284,6 +286,11 @@
           <div id="report-metrics" class="metric-row"></div>
           <div class="segmented" role="group" aria-label="Report chart metric"><button data-report-chart="equity" class="active" title="Portfolio value and benchmark">Equity</button><button data-report-chart="drawdown" title="Decline from the previous equity peak">Drawdown</button></div>
           <div id="report-chart" class="portfolio-chart"></div><div id="report-legend" class="chart-legend"></div>
+          <details id="regime-log" hidden>
+            <summary>Market regime decisions</summary>
+            <p class="muted">Signals use the closing prices on each review date. Orders can fill at the next open. Breadth measures stocks above their 50-session average. Target cash is before rounding and fills.</p>
+            <div class="table-wrap tall"><table><thead><tr><th>Review</th><th>Regime</th><th>SPY above averages</th><th>Breadth</th><th>5-day change</th><th>VIX</th><th>Annualized volatility</th><th>Correlation</th><th>SPY drawdown</th><th>5-day return</th><th>Target cash</th><th>Strategy mix</th></tr></thead><tbody id="regime-rows"></tbody></table></div>
+          </details>
           <div class="grid two"><section><div class="panel-head"><h2>Monthly returns</h2></div><div id="monthly-returns" class="monthly-grid"></div></section><section><div class="panel-head"><h2>Profit attribution</h2><span>Realized + unrealized</span></div><div id="attribution" class="table-wrap"></div></section></div>
           <details class="report-assumptions" open><summary title="Data quality and execution assumptions">Assumptions &amp; data quality</summary><div id="report-warnings"></div><dl id="report-parameters"></dl></details>
         </section>
