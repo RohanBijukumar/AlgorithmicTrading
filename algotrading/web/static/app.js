@@ -634,7 +634,7 @@ function drawSeries(selector, series, options = {}) {
     el.innerHTML = '<div class="chart-empty">No chart data</div>';
     return;
   }
-  const origin = options.origin;
+  const {origin, timeline} = options;
   const signed = Number.isFinite(origin);
   const key = document.createElement("div");
   key.className = "chart-key";
@@ -642,6 +642,10 @@ function drawSeries(selector, series, options = {}) {
     key.innerHTML = options.percent ? '<span class="negative">Below previous peak</span>' :
       gainKey("Start " + money(origin));
     if (usable[1]?.dashed) key.innerHTML += '<span class="benchmark-key">Benchmark</span>';
+    if (timeline) {
+      const day = options.points.at(-1).session;
+      key.innerHTML += `<span class="session-count">Session ${day} of ${timeline.sessions}</span>`;
+    }
     el.replaceChildren(key);
   }
   const width = el.clientWidth,
@@ -668,7 +672,9 @@ function drawSeries(selector, series, options = {}) {
   const margin = (max - min) * .09 || Math.max(1, Math.abs(max) * .01);
   min -= margin;
   max = options.overview && options.percent ? 0 : max + margin;
-  const x = i => pad.left + (dates.length === 1 ? .5 : i / (dates.length - 1)) * (width - pad.left - pad.right);
+  const count = timeline?.sessions ?? dates.length;
+  const atSession = i => pad.left + (count === 1 ? .5 : i / (count - 1)) * (width - pad.left - pad.right);
+  const x = i => atSession(timeline ? options.points[i].session - 1 : i);
   const y = v => pad.top + (max - v) / (max - min) * (height - pad.top - pad.bottom),
     format = options.percent ? pct : compactMoney;
   const title = esc(options.title || "Portfolio value over time");
@@ -686,10 +692,14 @@ function drawSeries(selector, series, options = {}) {
       yy = y(v);
     svg += '<line x1="' + pad.left + '" y1="' + yy + '" x2="' + (width - pad.right) + '" y2="' + yy + '" class="chart-grid"/><text x="2" y="' + (yy + 4) + '" class="chart-label">' + esc(format(v)) + '</text>';
   }
-  chartTickIndexes(dates.length, width < 480 ? 3 : 5).forEach(i => {
-    const label = options.overview ? dates[i].slice(0, 7) : width < 600 ? dates[i].slice(5).replace("-", "/") : dates[i];
-    svg += '<text x="' + x(i) + '" y="' + (height - 8) + '" text-anchor="' + (i === 0 ? "start" : i === dates.length - 1 ? "end" : "middle") + '" class="chart-label">' + label + '</text>';
-  });
+  const ticks = timeline?.ticks ?? chartTickIndexes(count).map(index => ({index, date: dates[index]}));
+  for (const tick of sample(ticks, width < 480 ? 3 : 5)) {
+    const {index, date} = tick;
+    const label = options.overview ? date.slice(0, 7) : width < 600 ?
+      (ticks[0].date.slice(0, 4) === ticks.at(-1).date.slice(0, 4) ? date.slice(5).replace("-", "/") : date.slice(0, 7)) : date;
+    const anchor = index === 0 ? "start" : index === count - 1 ? "end" : "middle";
+    svg += `<text x="${atSession(index)}" y="${height - 8}" text-anchor="${anchor}" class="chart-label">${esc(label)}</text>`;
+  }
   if (signed) svg += `<line class="chart-origin" x1="${pad.left}" x2="${width-pad.right}" y1="${y(origin)}" y2="${y(origin)}"/>`;
   usable.forEach((s, index) => {
     const pts = sample(s.points),
@@ -703,6 +713,13 @@ function drawSeries(selector, series, options = {}) {
     svg += `<polyline points="${line}" fill="none" stroke="${paint}" stroke-width="${s.dashed ? 1.6 : 2.2}" stroke-linejoin="round" ${s.dashed ? 'stroke-dasharray="5 4"' : ""}/>`;
     if (pts.length === 1) svg += `<circle cx="${x(dateIndex.get(pts[0].date))}" cy="${y(pts[0].value)}" r="3" fill="var(--ink)"/>`;
   });
+  if (timeline) {
+    const latest = options.points.at(-1);
+    const xx = atSession(latest.session - 1);
+    const tint = latest.total_value === origin ? "ink" : latest.total_value > origin ? "ok" : "danger";
+    svg += `<line class="chart-hover-line" x1="${xx}" x2="${xx}" y1="${pad.top}" y2="${height-pad.bottom}"/>
+      <circle data-playhead cx="${xx}" cy="${y(latest.total_value)}" r="5" stroke="var(--bg)" stroke-width="2" fill="var(--${tint})"/>`;
+  }
   svg += '<line data-hover x1="0" x2="0" y1="' + pad.top + '" y2="' + (height - pad.bottom) + '" class="chart-hover-line" visibility="hidden"/><rect data-hitbox x="' + pad.left + '" y="' + pad.top + '" width="' + (width - pad.left - pad.right) + '" height="' + (height - pad.top - pad.bottom) + '" fill="transparent"/></svg>';
   el.innerHTML = svg;
   if (signed) {
@@ -715,8 +732,16 @@ function drawSeries(selector, series, options = {}) {
   hitbox.addEventListener("pointermove", event => {
     const bounds = hitbox.getBoundingClientRect(),
       ratio = Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width)),
-      index = Math.round(ratio * (dates.length - 1)),
-      day = dates[index];
+      session = ratio * (count - 1);
+    if (timeline && session > options.points.at(-1).session - 1) {
+      hover.setAttribute("visibility", "hidden");
+      $("#chart-tooltip-layer").hidden = true;
+      return;
+    }
+    const index = timeline ? options.points.reduce((best, p, i, all) =>
+      Math.abs(p.session - 1 - session) < Math.abs(all[best].session - 1 - session) ? i : best, 0)
+      : Math.round(session);
+    const day = dates[index];
     hover.setAttribute("x1", x(index));
     hover.setAttribute("x2", x(index));
     hover.setAttribute("visibility", "visible");
@@ -740,7 +765,7 @@ function drawSeries(selector, series, options = {}) {
   });
 }
 
-function renderPortfolioChart(points, trades = [], selector = "#portfolio-value-chart", benchmark = false, startingCash = null) {
+function renderPortfolioChart(points, trades = [], selector = "#portfolio-value-chart", benchmark = false, startingCash = null, timeline = null) {
   const first = points?.[0];
   const origin = startingCash ?? (Number.isFinite(first?.return) && first.return > -1 ?
     first.total_value / (1 + first.return) : first?.total_value);
@@ -762,6 +787,7 @@ function renderPortfolioChart(points, trades = [], selector = "#portfolio-value-
     }))
   });
   drawSeries(selector, series, {
+    timeline,
     origin,
     points,
     trades
@@ -1231,18 +1257,56 @@ async function runBacktest(event) {
     const {
       job_id
     } = await post("/api/backtests", payload);
+    const panel = $("#backtest-value-chart").closest(".lab-results");
+    if (state.view === "backtest" && panel.clientWidth) {
+      panel.scrollIntoView({block: panel.clientHeight > innerHeight ? "start" : "nearest"});
+    }
     state.backtestJob = job_id;
     sessionStorage.setItem(storageKey("backtestJob"), job_id);
     await watchBacktest(job_id);
   });
 }
+// Only reveal sessions returned by the server. Short runs may arrive in one poll.
+async function followSessions(job, previous) {
+  const {timeline, points} = job;
+  const chart = $("#backtest-value-chart");
+  const last = points.at(-1).session;
+  const live = job.status === "running";
+  const animate = (live || job.status === "completed") && !job.cancel_requested &&
+    !matchMedia("(prefers-reduced-motion: reduce)").matches && last > previous + 1;
+  const advanced = last - previous;
+  const duration = !animate ? 0 : live ?
+    Math.min(300, 34 * (advanced - 1)) : 1400 * advanced / timeline.sessions;
+  const start = performance.now();
+  let displayed = previous;
+  while (displayed < last) {
+    const fraction = duration && !document.hidden && chart.clientWidth ?
+      Math.min(1, (performance.now() - start) / duration) : 1;
+    const target = previous + Math.max(1, Math.floor((last - previous) * fraction));
+    const index = points.findLastIndex(p => p.session <= target);
+    const point = points[index];
+    if (point && point.session > displayed) {
+      if (chart.matches(":hover")) $("#chart-tooltip-layer").hidden = true;
+      displayed = point.session;
+      const cash = timeline.starting_cash;
+      $("#bt-date").textContent = point.date;
+      setMetric("#bt-value", point.total_value, money, false);
+      setMetric("#bt-return", point.total_value / cash - 1);
+      setMetric("#bt-benchmark", point.benchmark_value == null ? null : point.benchmark_value / cash - 1);
+      $("#bt-trades").textContent = point.trades_executed;
+      $("#bt-progress").value = 100 * displayed / timeline.sessions;
+      renderPortfolioChart(points.slice(0, index + 1), [], "#backtest-value-chart", true, cash, timeline);
+    }
+    if (displayed < last) await sleep(32);
+  }
+}
+
 async function watchBacktest(id) {
   state.backtestJob = id;
   $("#bt-cancel").hidden = false;
   $('#backtest-form button[type="submit"]').disabled = true;
   let cursor = 0,
-    lastDay = null,
-    lastChart = 0,
+    displayed = 0,
     terminal = false;
   try {
     while (true) {
@@ -1252,23 +1316,19 @@ async function watchBacktest(id) {
       cursor = job.cursor;
       $("#bt-status").textContent = job.cancel_requested && job.status === "running" ? "Cancelling" : job.status;
       $("#bt-elapsed").textContent = job.elapsed_seconds.toFixed(1) + "s";
-      if (job.latest && job.latest.date !== lastDay) {
-        lastDay = job.latest.date;
-        $("#bt-date").textContent = lastDay;
-        setMetric("#bt-value", job.latest.total_value, money, false);
-        setMetric("#bt-return", job.latest.total_return);
-        setMetric("#bt-benchmark", job.latest.benchmark_return);
-        $("#bt-trades").textContent = job.latest.trades_executed;
-        $("#bt-progress").value = 100 * job.latest.completed_days / job.latest.total_days;
-        if (performance.now() - lastChart > 750 || job.status !== "running") {
-          const initial = job.latest.total_return > -1 ? job.latest.total_value / (1 + job.latest.total_return) : null;
-          renderPortfolioChart(job.points, [], "#backtest-value-chart", false, initial);
-          lastChart = performance.now();
-        }
-      }
-      appendActivity("#backtest-log", job.events.filter(e => ["trade", "strategy_switch", "model_fold", "research", "research_sync", "order_rejected"].includes(e.type)));
+      const nextPoll = job.status === "running" ? sleep(state.hosted ? 1000 : 350) : null;
       if (job.status !== "running") {
         terminal = true;
+        $("#bt-cancel").hidden = true;
+      }
+      if (job.latest && job.latest.completed_days > displayed) {
+        if (job.status === "completed") $("#bt-status").textContent = "Playback";
+        await followSessions(job, displayed);
+        displayed = job.latest.completed_days;
+        $("#bt-status").textContent = job.cancel_requested && !terminal ? "Cancelling" : job.status;
+      }
+      appendActivity("#backtest-log", job.events.filter(e => ["trade", "strategy_switch", "model_fold", "research", "research_sync", "order_rejected"].includes(e.type)));
+      if (terminal) {
         if (job.status === "failed") throw new Error(job.error);
         if (job.status === "completed") {
           const result = job.result;
@@ -1296,7 +1356,7 @@ async function watchBacktest(id) {
         }
         break;
       }
-      await sleep(state.hosted ? 1000 : 450);
+      await nextPoll;
     }
   } catch (error) {
     $("#bt-status").textContent = terminal ? "Failed" : "Connection interrupted";

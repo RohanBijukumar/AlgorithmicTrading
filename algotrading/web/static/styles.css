@@ -403,3 +403,5 @@ td,.recent-run strong,.preset-row strong { font-size:13px; }
   .topbar:has(#new-test[hidden]) { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:start; }
   .topbar:has(#new-test[hidden]) .toolbar { width:auto; }
 }
+.chart-key .session-count { margin-left:auto; font-variant-numeric:tabular-nums; }
+#bt-progress::-webkit-progress-value { transition:none; }
