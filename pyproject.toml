@@ -30,4 +30,4 @@ select = ["E4", "E7", "E9", "F", "I"]
 algotrading = "algotrading.cli:main"
 
 [tool.setuptools.package-data]
-algotrading = ["web/static/*", "models/*.json", "universe_seed.json"]
+algotrading = ["web/static/*", "models/*.json", "models/*.json.gz", "universe_seed.json"]

@@ -192,7 +192,7 @@ ALIASES = {
 }
 
 
-def full(writer, stats):
+def documents(stats):
     names = ALIASES
     match = re.compile(
         r"\b(?:" + "|".join(map(re.escape, sorted(names, key=len, reverse=True))) + r")\b"
@@ -213,8 +213,13 @@ def full(writer, stats):
             if (day, key) in seen:
                 continue
             seen.add((day, key))
-            writer.writerow([day, s, "body", sentiment(title), *extract(body), guidance_gap(body)])
             stats["bodies"] += 1
+            yield day, s, title, body
+
+
+def full(writer, stats):
+    for day, s, title, body in documents(stats):
+        writer.writerow([day, s, "body", sentiment(title), *extract(body), guidance_gap(body)])
 
 
 def historical():
