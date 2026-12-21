@@ -1075,14 +1075,18 @@ function loadStudy(key) {
   const selective = {symbols: "@liquid100", lookback_days: 252, switch_bps: 50, rebalance_tolerance_pct: 2};
   const [id, params] = {
     regime: ["regime-rotation", {}],
+    originalRotation: ["regime-rotation", {
+      rebalance_days: 5, transition_pct: 50, top_n: 5, rank_buffer: 5, volatility_target_pct: 15
+    }],
+    originalRidge: ["short-ridge", {lookback_days: 126, switch_bps: 0}],
     switch: ["short-ridge", selective],
     timed: ["short-ridge", {...selective, exit_after_days: 10}],
     efficient: ["efficient-trend", {
       symbols: state.catalog.find(s => s.id === "short-ridge").defaults.symbols,
       rebalance_tolerance_pct: 2
     }],
-    ridge: ["short-ridge", {lookback_days: 252}],
-    stockridge: ["short-ridge", {symbols: "@liquid100", lookback_days: 252}],
+    ridge: ["short-ridge", {lookback_days: 252, switch_bps: 0}],
+    stockridge: ["short-ridge", {symbols: "@liquid100", lookback_days: 252, switch_bps: 0}],
     stockbrake: ["market-brake", {
       symbols: "@liquid100", lookback_days: 20, skip_days: 1, top_n: 4,
       rank_buffer: 2, rebalance_days: 5, market_window: 50

@@ -62,11 +62,11 @@ CATALOG = {
         "Experimental",
         {
             "symbols": "@liquid100",
-            "rebalance_days": 5,
-            "top_n": 5,
-            "rank_buffer": 5,
-            "volatility_target_pct": 15.0,
-            "transition_pct": 50.0,
+            "rebalance_days": 10,
+            "top_n": 8,
+            "rank_buffer": 4,
+            "volatility_target_pct": 20.0,
+            "transition_pct": 25.0,
         },
     ),
     "market-brake": (
@@ -112,9 +112,9 @@ CATALOG = {
         {
             "ridge_risk_pct": 0.0,
             "exit_after_days": 0,
-            "switch_bps": 0.0,
+            "switch_bps": 50.0,
             "symbols": "SPY QQQ IWM TLT GLD XLE XLF XLI XLK XLP XLU XLV XLY",
-            "lookback_days": 126,
+            "lookback_days": 252,
             "rebalance_days": 5,
             "top_n": 4,
         },

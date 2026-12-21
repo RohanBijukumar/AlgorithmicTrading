@@ -20,7 +20,7 @@ def seed(path):
     bars = []
     for s in (*REFERENCES, "AAPL"):
         for i, d in enumerate(DAYS):
-            p = (40 if i == 280 else 15) if s == "^VIX" else 100 + i
+            p = (40 if i == 285 else 15) if s == "^VIX" else 100 + i
             bars.append(MarketBar(s, d, p, p, p, p, p, 10000, "yahoo"))
     db.insert_market_bars(bars)
     return db
@@ -77,19 +77,19 @@ class RegimeTests(unittest.TestCase):
                 service.resolve_selection(["^VIX"], DAYS[0], DAYS[-1])
             report = run()
             history = report["run"]["result_summary"]["regime_history"]
-            self.assertEqual(history[1]["mix"], {"Strong bullish": 0.5, "Severe stress": 0.5})
-            self.assertEqual(history[1]["date"], str(DAYS[280]))
+            self.assertEqual(history[1]["mix"], {"Strong bullish": 0.75, "Severe stress": 0.25})
+            self.assertEqual(history[1]["date"], str(DAYS[285]))
             self.assertEqual(report["trades"][0]["execution_date"], DAYS[276])
             self.assertFalse(any(t["symbol"] == "^VIX" for t in report["trades"]))
             self.assertEqual(sum(e["type"] == "market_regime" for e in events), len(history))
             with db.connect() as conn:
                 conn.execute(
                     "DELETE FROM market_bars WHERE symbol='^VIX' AND trading_date>=?",
-                    (str(DAYS[285]),),
+                    (str(DAYS[295]),),
                 )
                 conn.execute(
                     "UPDATE market_bars SET adjusted_close=1,close=1 WHERE symbol='SPY' AND trading_date>=?",
-                    (str(DAYS[285]),),
+                    (str(DAYS[295]),),
                 )
             changed = run()["run"]["result_summary"]
             self.assertEqual(history[:2], changed["regime_history"][:2])
