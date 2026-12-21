@@ -86,8 +86,7 @@ def trials(year):
     return runs
 
 
-def partial():
-    w, days, stocks = universe(2026)
+def audited_quotes(w, days, stocks):
     # Use a coherent single fetch per stock. WBD only exists in the historical copy.
     fresh = Database(CACHE / "quotes.db")
     for symbol in [*stocks, "SPY"]:
@@ -106,6 +105,11 @@ def partial():
         raise ValueError(
             "Partial-year coverage changed; review missing series before applying scenarios."
         )
+
+
+def partial():
+    w, days, stocks = universe(2026)
+    audited_quotes(w, days, stocks)
     last = w.get_bar_on_or_before("WBD", days[-1])
     cutoff = days.index(last.trading_date) + 1
     rows = []

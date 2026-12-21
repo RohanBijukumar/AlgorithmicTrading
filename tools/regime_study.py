@@ -66,7 +66,15 @@ def year_run(year):
             scenario,
             seed,
             {},
-            overrides=overrides,
+            # Preserve the original published comparison when app defaults change.
+            overrides=dict(
+                rebalance_days=5,
+                top_n=5,
+                rank_buffer=5,
+                volatility_target_pct=15,
+                transition_pct=50,
+            )
+            | overrides,
             strategy_override=strategy,
         )
         if not strategy.history or strategy.skipped:

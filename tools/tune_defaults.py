@@ -1,10 +1,11 @@
 """Chronological search with paired execution shocks. Run from repository root."""
 
+import csv
 import json
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import replace
 from datetime import date
-from math import log
+from math import expm1, log
 from pathlib import Path
 from statistics import mean, median
 
@@ -31,8 +32,7 @@ class OfflineDiscovery(AgenticResearchStrategy):
 
 
 def filename(rule, index, year, seed):
-    key = "curated" if rule == "agentic-research" else rule
-    return CACHE / f"{key}-{index}-{year}-{seed}.json"
+    return CACHE / f"{rule}-{index}-{year}-{seed}.json"
 
 
 def simulate(task):
@@ -53,6 +53,10 @@ def simulate(task):
         )
     )
     w = MarketWindow(ReferenceDB(year), assets, dates[-1])
+    if year in TEST:
+        from tools.exit_study import audited_quotes
+
+        audited_quotes(w, dates, stocks)
     w.add_symbol = lambda symbol: None
     for rule, indices in choices.items():
         for index in indices:
@@ -61,8 +65,6 @@ def simulate(task):
             basket = stocks if symbols.startswith("@") else symbols.split()
             for seed in seeds:
                 path = filename(rule, index, year, seed)
-                if path.exists():
-                    continue
                 if rule == "hybrid":
                     params["seed"] = seed or 42
                 result = replay(
@@ -102,7 +104,7 @@ def run(years, choices, seeds):
 
 
 def development():
-    run(DEV, {k: range(len(v)) for k, v in GRID.items()}, lambda y: (0, SEEDS[(y - 2007) % 5]))
+    run(DEV, {k: range(len(v)) for k, v in GRID.items()}, cases)
 
 
 def cases(year):
@@ -179,6 +181,41 @@ def paired(mapping):
     return {rule: sorted({0, i}) for rule, i in mapping.items()}
 
 
+def summarize(nominees, locked, final):
+    phases = [
+        ("screen", DEV, {k: range(len(v)) for k, v in GRID.items()}),
+        ("validate", VAL, paired(nominees)),
+        ("confirm", CONFIRM, paired(locked)),
+        ("holdout", TEST, paired(final)),
+    ]
+    detail = []
+    results = []
+    for name, years, choices in phases:
+        for rule, indices in choices.items():
+            for i in indices:
+                rows = read(rule, i, years)
+                detail.extend(rows)
+                results.append(
+                    dict(
+                        phase=name,
+                        rule=rule,
+                        index=i,
+                        base_return=expm1(mean(r["growth"] for r in rows if not r["seed"])),
+                        stressed_return=expm1(mean(r["growth"] for r in rows if r["seed"])),
+                        average_drawdown=metric(rows, "dd"),
+                        worst_drawdown=max(r["dd"] for r in rows),
+                        score=score(rows),
+                        avg_fills=metric(rows, "trades"),
+                        stale_sessions=sum(r["stale"] for r in rows),
+                    )
+                )
+    for filename, records in [("summary", results), ("runs", detail)]:
+        with (OUT / f"{filename}.csv").open("w", newline="") as f:
+            writer = csv.DictWriter(f, fieldnames=records[0], lineterminator="\n")
+            writer.writeheader()
+            writer.writerows(records)
+
+
 def search():
     development()
     nominees = {rule: nominate(rule) for rule in GRID}
@@ -192,6 +229,7 @@ def search():
     (OUT / "final.json").write_text(json.dumps(final, indent=2) + "\n")
     print("Final", final, flush=True)
     run(TEST, paired(final), cases)
+    summarize(nominees, locked, final)
 
 
 if __name__ == "__main__":
