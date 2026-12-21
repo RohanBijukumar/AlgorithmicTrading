@@ -717,7 +717,7 @@ function drawSeries(selector, series, options = {}) {
     const latest = options.points.at(-1);
     const xx = atSession(latest.session - 1);
     const tint = latest.total_value === origin ? "ink" : latest.total_value > origin ? "ok" : "danger";
-    svg += `<line class="chart-hover-line" x1="${xx}" x2="${xx}" y1="${pad.top}" y2="${height-pad.bottom}"/>
+    svg += `<line data-guide class="chart-hover-line" x1="${xx}" x2="${xx}" y1="${pad.top}" y2="${height-pad.bottom}"/>
       <circle data-playhead cx="${xx}" cy="${y(latest.total_value)}" r="5" stroke="var(--bg)" stroke-width="2" fill="var(--${tint})"/>`;
   }
   svg += '<line data-hover x1="0" x2="0" y1="' + pad.top + '" y2="' + (height - pad.bottom) + '" class="chart-hover-line" visibility="hidden"/><rect data-hitbox x="' + pad.left + '" y="' + pad.top + '" width="' + (width - pad.left - pad.right) + '" height="' + (height - pad.top - pad.bottom) + '" fill="transparent"/></svg>';
@@ -1266,48 +1266,122 @@ async function runBacktest(event) {
     await watchBacktest(job_id);
   });
 }
-// Only reveal sessions returned by the server. Short runs may arrive in one poll.
-async function followSessions(job, previous) {
-  const {timeline, points} = job;
-  const chart = $("#backtest-value-chart");
-  const last = points.at(-1).session;
-  const live = job.status === "running";
-  const animate = (live || job.status === "completed") && !job.cancel_requested &&
-    !matchMedia("(prefers-reduced-motion: reduce)").matches && last > previous + 1;
-  const advanced = last - previous;
-  const duration = !animate ? 0 : live ?
-    Math.min(300, 34 * (advanced - 1)) : 1400 * advanced / timeline.sessions;
-  const start = performance.now();
-  let displayed = previous;
-  while (displayed < last) {
-    const fraction = duration && !document.hidden && chart.clientWidth ?
-      Math.min(1, (performance.now() - start) / duration) : 1;
-    const target = previous + Math.max(1, Math.floor((last - previous) * fraction));
-    const index = points.findLastIndex(p => p.session <= target);
-    const point = points[index];
-    if (point && point.session > displayed) {
-      if (chart.matches(":hover")) $("#chart-tooltip-layer").hidden = true;
-      displayed = point.session;
-      const cash = timeline.starting_cash;
-      $("#bt-date").textContent = point.date;
-      setMetric("#bt-value", point.total_value, money, false);
-      setMetric("#bt-return", point.total_value / cash - 1);
-      setMetric("#bt-benchmark", point.benchmark_value == null ? null : point.benchmark_value / cash - 1);
-      $("#bt-trades").textContent = point.trades_executed;
-      $("#bt-progress").value = 100 * displayed / timeline.sessions;
-      renderPortfolioChart(points.slice(0, index + 1), [], "#backtest-value-chart", true, cash, timeline);
-    }
-    if (displayed < last) await sleep(32);
+// Move the front of the plot, leaving each recorded price and date untouched.
+// Only the just-revealed segment is animated, never the rest of the series.
+function smoothPlotEdge(chart, fromSession, current, duration) {
+  const head = chart.querySelector("[data-playhead]");
+  if (!head?.animate || duration <= 0 || !fromSession) return;
+  const svg = head.ownerSVGElement;
+  const line = svg.querySelector("polyline").points;
+  const end = line.getItem(line.numberOfItems - 1);
+  const startX = line.getItem(0).x;
+  const fromX = startX + (end.x - startX) * (fromSession - 1) / (current - 1);
+  if (end.x <= fromX) return;
+  const timing = {duration, easing: "linear"};
+  // All shapes share one plot-space clip. CSS inset on a line is relative to
+  // its own bounding box, which can be almost zero at the start of a run.
+  const clip = document.createElementNS(svg.namespaceURI, "clipPath");
+  clip.id = chart.id + "-reveal";
+  const rect = document.createElementNS(svg.namespaceURI, "rect");
+  rect.setAttribute("width", svg.viewBox.baseVal.width);
+  rect.setAttribute("height", svg.viewBox.baseVal.height);
+  clip.append(rect);
+  svg.querySelector("defs").append(clip);
+  for (const shape of svg.querySelectorAll("polyline, polygon")) {
+    shape.setAttribute("clip-path", "url(#" + clip.id + ")");
   }
+  const shift = x => `translateX(${x - svg.viewBox.baseVal.width}px)`;
+  rect.animate([{transform: shift(fromX)}, {transform: shift(end.x + 1)}], timing);
+  // Follow the original polyline even when several sessions arrived together.
+  const path = [];
+  for (let i = line.numberOfItems - 1; i >= 0; i--) {
+    const pt = line.getItem(i);
+    let x = pt.x, y = pt.y;
+    if (x < fromX) {
+      const next = line.getItem(i + 1);
+      y += (next.y - y) * (fromX - x) / (next.x - x);
+      x = fromX;
+    }
+    path.push({transform: `translate(${x-end.x}px,${y-end.y}px)`, offset: (x-fromX)/(end.x-fromX)});
+    if (x <= fromX) break;
+  }
+  head.animate(path.reverse(), timing);
+  svg.querySelector("[data-guide]").animate([{transform: `translateX(${fromX-end.x}px)`}, {transform: "none"}], timing);
+}
+
+function showSession(job, index, playback, duration) {
+  const {points, timeline} = job;
+  const point = points[index];
+  const cash = timeline.starting_cash;
+  const chart = $("#backtest-value-chart");
+  if (chart.matches(":hover")) $("#chart-tooltip-layer").hidden = true;
+  $("#bt-date").textContent = point.date;
+  setMetric("#bt-value", point.total_value, money, false);
+  setMetric("#bt-return", point.total_value / cash - 1);
+  setMetric("#bt-benchmark", point.benchmark_value == null ? null : point.benchmark_value / cash - 1);
+  $("#bt-trades").textContent = point.trades_executed;
+  $("#bt-progress").value = 100 * point.session / timeline.sessions;
+  renderPortfolioChart(points.slice(0, index + 1), [], "#backtest-value-chart", true, cash, timeline);
+  smoothPlotEdge(chart, playback.displayed, point.session, duration);
+  playback.displayed = point.session;
+  playback.day = point.date;
+}
+
+// Poll independently of the speed setting. The display clock never advances
+// beyond the latest completed session, even if a request is late.
+async function followSessions(job, playback, pollInterval) {
+  const {timeline, points} = job;
+  const terminal = job.status !== "running";
+  const deadline = performance.now() + pollInterval;
+  const last = points.at(-1)?.session || 0;
+  const stopped = job.cancel_requested || (terminal && job.status !== "completed");
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const chart = $("#backtest-value-chart");
+  // A resumed job may have finished hours ago. Exclude time before this viewer joined.
+  const elapsed = Math.min(job.elapsed_seconds * 1000, performance.now() - playback.started);
+  const msPerSession = last > 1 ? Math.max(1400 / (timeline.sessions - 1), elapsed / (last - 1)) : 0;
+  do {
+    const now = performance.now();
+    const speed = playbackSpeed();
+    const visible = !document.hidden && chart.clientWidth > 0;
+    const step = playback.displayed ? Math.min(100, now - playback.time) : 0;
+    playback.time = now;
+    if (last > playback.displayed) {
+      if (stopped || (speed === 1 && (reduced || !visible))) {
+        playback.position = last;
+      } else if (visible && msPerSession) {
+        playback.position = Math.min(last, playback.position + step * speed / msPerSession);
+      }
+      const index = points.findLastIndex(p => p.session <= playback.position);
+      if (index >= 0 && points[index].session > playback.displayed) {
+        const duration = reduced || stopped || !visible || points[index].session === timeline.sessions ?
+          0 : Math.min(160, Math.max(32, msPerSession / speed));
+        showSession(job, index, playback, duration);
+      }
+    }
+    // A job can finish computing long before the viewer reaches its last day.
+    if (playback.events.length) {
+      let due = 0;
+      while (due < playback.events.length) {
+        const event = playback.events[due];
+        if (event.date ? event.date > playback.day : !(terminal && playback.displayed === last)) break;
+        due++;
+      }
+      if (due) appendActivity("#backtest-log", playback.events.splice(0, due));
+    }
+    if (playback.displayed >= last || stopped) break;
+    await sleep(visible ? 32 : 150);
+  } while (terminal || performance.now() < deadline);
+  if (!terminal) await sleep(Math.max(0, deadline - performance.now()));
 }
 
 async function watchBacktest(id) {
   state.backtestJob = id;
   $("#bt-cancel").hidden = false;
   $('#backtest-form button[type="submit"]').disabled = true;
-  let cursor = 0,
-    displayed = 0,
-    terminal = false;
+  const started = performance.now();
+  const playback = {position: 1, displayed: 0, started, time: started, day: "", events: []};
+  let cursor = 0, terminal = false;
   try {
     while (true) {
       const {
@@ -1316,18 +1390,13 @@ async function watchBacktest(id) {
       cursor = job.cursor;
       $("#bt-status").textContent = job.cancel_requested && job.status === "running" ? "Cancelling" : job.status;
       $("#bt-elapsed").textContent = job.elapsed_seconds.toFixed(1) + "s";
-      const nextPoll = job.status === "running" ? sleep(state.hosted ? 1000 : 350) : null;
-      if (job.status !== "running") {
-        terminal = true;
-        $("#bt-cancel").hidden = true;
-      }
-      if (job.latest && job.latest.completed_days > displayed) {
-        if (job.status === "completed") $("#bt-status").textContent = "Playback";
-        await followSessions(job, displayed);
-        displayed = job.latest.completed_days;
-        $("#bt-status").textContent = job.cancel_requested && !terminal ? "Cancelling" : job.status;
-      }
-      appendActivity("#backtest-log", job.events.filter(e => ["trade", "strategy_switch", "model_fold", "research", "research_sync", "order_rejected"].includes(e.type)));
+      terminal = job.status !== "running";
+      $("#bt-cancel").hidden = terminal;
+      if (job.status === "completed" && job.latest?.completed_days > playback.displayed)
+        $("#bt-status").textContent = "Playback";
+      playback.events.push(...job.events.filter(e => ["trade", "strategy_switch", "model_fold", "research", "research_sync", "order_rejected"].includes(e.type)));
+      await followSessions(job, playback, state.hosted ? 1000 : 350);
+      $("#bt-status").textContent = job.cancel_requested && !terminal ? "Cancelling" : job.status;
       if (terminal) {
         if (job.status === "failed") throw new Error(job.error);
         if (job.status === "completed") {
@@ -1356,7 +1425,6 @@ async function watchBacktest(id) {
         }
         break;
       }
-      await nextPoll;
     }
   } catch (error) {
     $("#bt-status").textContent = terminal ? "Failed" : "Connection interrupted";
@@ -1598,7 +1666,28 @@ function applyTheme(theme) {
   decorate();
 }
 
+const playbackSpeeds = [0.05, 0.1, 0.2, 0.5, 1];
+
+function playbackSpeed() {
+  return playbackSpeeds[$("#bt-speed").valueAsNumber];
+}
+
+function updateSpeedLabel() {
+  const label = playbackSpeed() + "×";
+  $("#bt-speed-value").value = label;
+  $("#bt-speed").setAttribute("aria-valuetext", label);
+  $$(".speed-labels span").forEach((el, i) => el.classList.toggle("selected", i === $("#bt-speed").valueAsNumber));
+}
+
 function bindActions() {
+  const speed = $("#bt-speed");
+  const saved = playbackSpeeds.indexOf(Number(localStorage.getItem("playbackSpeed")));
+  if (saved >= 0) speed.value = saved;
+  updateSpeedLabel();
+  on("#bt-speed", "input", () => {
+    updateSpeedLabel();
+    localStorage.setItem("playbackSpeed", String(playbackSpeed()));
+  });
   on("#start-baseline", "click", () => {
     if (!state.catalog.length) return toast("Strategies are loading. Try again in a moment.");
     setStrategy("buy-and-hold", true, {symbols: "SPY", benchmark: "SPY"});

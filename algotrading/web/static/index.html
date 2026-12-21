@@ -229,6 +229,13 @@
               <div><span>Fills</span><strong id="bt-trades">-</strong><small>Run <span id="bt-run">-</span></small></div>
             </div>
             <progress id="bt-progress" max="100" value="0" aria-label="Backtest progress"></progress>
+            <div class="playback-control">
+              <label for="bt-speed">Playback speed <output id="bt-speed-value" for="bt-speed">1×</output></label>
+              <div class="playback-track">
+                <input id="bt-speed" type="range" min="0" max="4" step="1" value="4" aria-valuetext="1×" title="Adjust chart playback without changing the simulation">
+                <div class="speed-labels" aria-hidden="true"><span>0.05×</span><span>0.1×</span><span>0.2×</span><span>0.5×</span><span>1×</span></div>
+              </div>
+            </div>
             <div class="portfolio-chart" id="backtest-value-chart"><div class="chart-empty"><i data-lucide="chart-line"></i><strong>Start with a simple comparison</strong><p>Use SPY, a fund tracking the S&amp;P 500, for both the strategy and benchmark. Select Run backtest to see the effect of trading costs. Your dates and budget stay the same.</p><button id="start-baseline" class="secondary-button" type="button">Use SPY baseline</button></div></div>
             <div id="bt-report-actions" class="toolbar" hidden><button class="secondary-button" id="bt-open-report" title="Open full performance report"><i data-lucide="file-chart-column"></i>Full report</button><button class="subtle-button" id="bt-open-portfolio" title="View this run's holdings"><i data-lucide="wallet"></i>Portfolio</button></div>
             <div id="bt-insights" class="metric-row small-metrics"></div>
