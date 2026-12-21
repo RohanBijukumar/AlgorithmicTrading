@@ -18,6 +18,22 @@ EPS = re.compile(
     rf"\b(?:eps|earnings per share)\s*(?:of|was|were|:)?\s*({PRICE})\s*(?:,?\s*(?:beats?|miss(?:ed|es)?|vs\.?|versus|compared (?:with|to)))\s*(?:the |analyst[s’']* |consensus |estimate[s]? |of )*({PRICE})(?![\d%])",
     re.I,
 )
+RANGE = re.compile(
+    rf"\beps\s*(?:of|:)?\s*({PRICE})\s*(?:-|to|–)\s*({PRICE})\s*(?:vs\.?|versus)\s*({PRICE})\s*(?:estimat|consensus)",
+    re.I,
+)
+
+
+def guidance_gap(text):
+    for m in RANGE.finditer(text):
+        if not FUTURE.search(text[max(m.start() - 100, 0) : m.start()]):
+            continue
+        low, high, expected = map(money, m.groups())
+        if low <= high:
+            return round(((low + high) / 2 - expected) / max(0.1, abs(expected)), 5)
+    return None
+
+
 GUIDE = re.compile(
     r"\b(rais(?:e|es|ed|ing)|lift(?:s|ed)?|boost(?:s|ed)?|increase[ds]?|lower(?:s|ed)?|cut[s]?|slash(?:es|ed)?|reduce[ds]?)\b(?:\s+[\w’'&.-]+){0,7}\s+(guidance|outlook|forecast)\b",
     re.I,
@@ -80,66 +96,104 @@ def publisher(url):
     return ".".join(host.split(".")[-2:])
 
 
-def aliases(db):
-    names = {}
-    for r in db.list_symbols(active_only=False):
-        name = re.split(
-            r"\s+(?:class|common|ordinary|inc\b|corporation|corp\b|company|ltd\b|plc\b|holdings|limited|group|american depositary)",
-            r["asset_name"] or "",
-            maxsplit=1,
-            flags=re.I,
-        )[0].strip(" ,.")
-        if len(name) >= 5 and name.lower() not in {
-            "target",
-            "general",
-            "united",
-            "american",
-            "international",
-            "capital",
-            "first",
-            "global",
-            "energy",
-            "national",
-            "public",
-            "western",
-            "eastern",
-            "financial",
-            "health",
-            "markets",
-            "service",
-            "resources",
-            "common",
-            "partners",
-            "consumer",
-            "universal",
-            "enterprise",
-        }:
-            name = name.casefold()
-            names[name] = r["symbol"] if name not in names else None
-    names.update(
-        {
-            "google": "GOOGL",
-            "alphabet": "GOOGL",
-            "facebook": "META",
-            "netflix": "NFLX",
-            "amazon": "AMZN",
-            "walmart": "WMT",
-            "tesla": "TSLA",
-            "apple": "AAPL",
-            "boeing": "BA",
-            "disney": "DIS",
-            "coca-cola": "KO",
-            "wells fargo": "WFC",
-            "goldman sachs": "GS",
-            "jpmorgan": "JPM",
-            "intel": "INTC",
-        }
-    )
-    return names
+# Historical brand aliases are explicit because modern company names can be ordinary verbs.
+ALIASES = {
+    "apple": "AAPL",
+    "amazon": "AMZN",
+    "alibaba": "BABA",
+    "facebook": "META",
+    "nvidia": "NVDA",
+    "bank of america": "BAC",
+    "microsoft": "MSFT",
+    "tesla": "TSLA",
+    "micron technology": "MU",
+    "alphabet": "GOOGL",
+    "google": "GOOGL",
+    "jpmorgan": "JPM",
+    "intel": "INTC",
+    "wells fargo": "WFC",
+    "citigroup": "C",
+    "at&t": "T",
+    "general electric": "GE",
+    "netflix": "NFLX",
+    "walmart": "WMT",
+    "comcast": "CMCSA",
+    "disney": "DIS",
+    "home depot": "HD",
+    "boeing": "BA",
+    "exxon": "XOM",
+    "exxonmobil": "XOM",
+    "verizon": "VZ",
+    "broadcom": "AVGO",
+    "cisco": "CSCO",
+    "oracle": "ORCL",
+    "johnson & johnson": "JNJ",
+    "berkshire hathaway": "BRK.B",
+    "cvs health": "CVS",
+    "paypal": "PYPL",
+    "goldman sachs": "GS",
+    "ibm": "IBM",
+    "qualcomm": "QCOM",
+    "applied materials": "AMAT",
+    "merck": "MRK",
+    "unitedhealth": "UNH",
+    "nike": "NKE",
+    "chevron": "CVX",
+    "lowe's": "LOW",
+    "union pacific": "UNP",
+    "netease": "NTES",
+    "lam research": "LRCX",
+    "procter & gamble": "PG",
+    "jd.com": "JD",
+    "costco": "COST",
+    "schlumberger": "SLB",
+    "gilead": "GILD",
+    "baidu": "BIDU",
+    "pfizer": "PFE",
+    "general motors": "GM",
+    "mastercard": "MA",
+    "caterpillar": "CAT",
+    "coca-cola": "KO",
+    "adobe": "ADBE",
+    "salesforce": "CRM",
+    "altria": "MO",
+    "starbucks": "SBUX",
+    "mcdonald's": "MCD",
+    "philip morris": "PM",
+    "amgen": "AMGN",
+    "honeywell": "HON",
+    "texas instruments": "TXN",
+    "teva": "TEVA",
+    "advanced micro devices": "AMD",
+    "medtronic": "MDT",
+    "fedex": "FDX",
+    "abbvie": "ABBV",
+    "pepsico": "PEP",
+    "ford motor": "F",
+    "morgan stanley": "MS",
+    "mondelez": "MDLZ",
+    "halliburton": "HAL",
+    "delta air lines": "DAL",
+    "john deere": "DE",
+    "intuitive surgical": "ISRG",
+    "abbott laboratories": "ABT",
+    "western digital": "WDC",
+    "chipotle": "CMG",
+    "autodesk": "ADSK",
+    "autozone": "AZO",
+    "biogen": "BIIB",
+    "kroger": "KR",
+    "ebay": "EBAY",
+    "charles schwab": "SCHW",
+    "marriott": "MAR",
+    "humana": "HUM",
+    "american express": "AXP",
+    "lockheed martin": "LMT",
+}
 
 
-def full(db, writer, stats):
-    names = aliases(db)
+def full(writer, stats):
+    names = ALIASES
     match = re.compile(
         r"\b(?:" + "|".join(map(re.escape, sorted(names, key=len, reverse=True))) + r")\b"
     )
@@ -159,7 +213,7 @@ def full(db, writer, stats):
             if (day, key) in seen:
                 continue
             seen.add((day, key))
-            writer.writerow([day, s, "body", sentiment(title), *extract(body)])
+            writer.writerow([day, s, "body", sentiment(title), *extract(body), guidance_gap(body)])
             stats["bodies"] += 1
 
 
@@ -176,9 +230,19 @@ def historical():
     with (CACHE / "features.csv").open("w", newline="") as f:
         writer = csv.writer(f)
         writer.writerow(
-            ["date", "symbol", "source", "headline", "tone", "guidance", "eps", "topics"]
+            [
+                "date",
+                "symbol",
+                "source",
+                "headline",
+                "tone",
+                "guidance",
+                "eps",
+                "topics",
+                "guidance_gap",
+            ]
         )
-        full(db, writer, stats)
+        full(writer, stats)
         print(stats, flush=True)
         seen = {}
         for member in ["raw_analyst_ratings", "raw_partner_headlines"]:
@@ -196,7 +260,7 @@ def historical():
             if item and item[2]:
                 day, s, source, title = item
                 t, g, e, k = extract(title)
-                writer.writerow([day, s, source, sentiment(title), t, g, e, k])
+                writer.writerow([day, s, source, sentiment(title), t, g, e, k, guidance_gap(title)])
                 stats["headlines"] += 1
     (OUT / "coverage.json").write_text(json.dumps(dict(stats, sha256=digest), indent=2) + "\n")
 

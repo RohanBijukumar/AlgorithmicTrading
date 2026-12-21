@@ -127,7 +127,7 @@ def account(w, days, baskets, plans, case, seed, *, max_age=0, target=0, reserve
     wealth = np.array(values)
     years = days[-1].year - days[0].year + 1
     split = 2020 if days[0].year < 2020 <= days[-1].year else days[0].year + years // 2
-    cut = next(i for i, d in enumerate(days) if d.year == split)
+    cut = next(i for i, d in enumerate(days) if d.year == split) if years > 1 else len(days) // 2
     first_years = split - days[0].year
     diagnostics = {}
     if measure:
@@ -145,8 +145,8 @@ def account(w, days, baskets, plans, case, seed, *, max_age=0, target=0, reserve
         seed=seed,
         growth=(wealth[-1] / CAPITAL) ** (1 / years) - 1,
         drawdown=min(wealth / np.maximum.accumulate(wealth)) - 1,
-        early=(wealth[cut] / CAPITAL) ** (1 / first_years) - 1,
-        later=(wealth[-1] / wealth[cut]) ** (1 / (years - first_years)) - 1,
+        early=(wealth[cut] / CAPITAL) ** (1 / first_years) - 1 if years > 1 else None,
+        later=(wealth[-1] / wealth[cut]) ** (1 / (years - first_years)) - 1 if years > 1 else None,
         turnover=sum(t.shares * t.execution_price for t in b.trades) / wealth.mean() / years,
         fills=len(b.trades),
         stale=stale,
