@@ -7,10 +7,7 @@ from email.utils import parsedate_to_datetime
 from time import sleep
 from xml.etree import ElementTree
 
-import requests
-from bs4 import BeautifulSoup
-
-from tools.article_features import CACHE, extract
+from tools.article_features import CACHE, extract, guidance_gap
 from tools.news_capture import capture
 from tools.text_signals import fingerprint
 
@@ -20,6 +17,8 @@ RELEASE = re.compile(r"https://www\.prnewswire\.com/news-releases/[a-zA-Z0-9_-]+
 
 
 def fetch(url):
+    import requests
+
     if url != FEED and not RELEASE.fullmatch(url):
         raise ValueError("Unexpected feed destination")
     with requests.get(url, timeout=15, stream=True, allow_redirects=False) as r:
@@ -34,6 +33,8 @@ def fetch(url):
 
 
 def body(raw):
+    from bs4 import BeautifulSoup
+
     doc = BeautifulSoup(raw, "html.parser")
     section = doc.select_one("section.release-body")
     if not section:
@@ -45,9 +46,13 @@ def body(raw):
 
 
 def releases(db):
+    import requests
+
     db.execute("""CREATE TABLE IF NOT EXISTS releases(
         link BLOB PRIMARY KEY, content BLOB UNIQUE, published TEXT, first_seen TEXT,
         symbol TEXT, words INTEGER, tone REAL, guidance INTEGER, eps REAL, topics INTEGER)""")
+    if "guidance_gap" not in {r[1] for r in db.execute("PRAGMA table_info(releases)")}:
+        db.execute("ALTER TABLE releases ADD COLUMN guidance_gap REAL")
     raw = fetch(FEED)
     if b"<!DOCTYPE" in raw.upper() or b"<!ENTITY" in raw.upper():
         raise ValueError("Invalid RSS")
@@ -77,7 +82,7 @@ def releases(db):
         tags = set(re.findall(r"\b(?:NYSE|NASDAQ|Nasdaq)\s*:\s*([A-Z]{1,5})\b", text))
         symbol = tags.pop() if len(tags) == 1 else None
         added += db.execute(
-            "INSERT OR IGNORE INTO releases VALUES (?,?,?,?,?,?,?,?,?,?)",
+            "INSERT OR IGNORE INTO releases VALUES (?,?,?,?,?,?,?,?,?,?,?)",
             (
                 fingerprint(link),
                 fingerprint(text),
@@ -86,12 +91,12 @@ def releases(db):
                 symbol,
                 len(text.split()),
                 *extract(text),
+                guidance_gap(text),
             ),
         ).rowcount
         db.commit()
     print(f"Full releases added {added}, skipped {skips}")
-    if attempts and skips >= attempts:
-        raise RuntimeError("No usable releases")
+    return added, skips
 
 
 def main():
@@ -99,7 +104,24 @@ def main():
     errors = []
     try:
         with sqlite3.connect(CACHE / "forward.db") as db:
-            releases(db)
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS polls(checked TEXT,added INTEGER, skipped INTEGER, failure TEXT)"
+            )
+            try:
+                added, skipped = releases(db)
+            except Exception as e:
+                db.execute(
+                    "INSERT INTO polls VALUES (?,0,0,?)",
+                    (datetime.now(UTC).isoformat(), type(e).__name__),
+                )
+                db.commit()
+                raise
+            db.execute(
+                "INSERT INTO polls VALUES (?,?,?,NULL)",
+                (datetime.now(UTC).isoformat(), added, skipped),
+            )
+            if skipped:
+                errors.append(f"{skipped} release fetches failed validation or download")
     except Exception as e:
         errors.append(str(e))
     try:

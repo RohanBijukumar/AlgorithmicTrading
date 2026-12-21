@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from xml.etree import ElementTree
 
+from tools.article_features import extract, guidance_gap
 from tools.text_signals import ROOT, fingerprint, open_public, sentiment
 
 
@@ -40,7 +41,7 @@ def record(db, root, symbol, seen):
         if published.tzinfo is None or published > seen:
             continue
         key = item.findtext("guid") or item.findtext("link") or title
-        added += db.execute(
+        inserted = db.execute(
             "INSERT OR IGNORE INTO items VALUES (?,?,?,?,?,?)",
             (
                 symbol,
@@ -51,10 +52,23 @@ def record(db, root, symbol, seen):
                 sentiment(title),
             ),
         ).rowcount
+        if inserted:
+            added += 1
+            _, guide, eps, topics = extract(title)
+            db.execute(
+                "INSERT INTO item_features VALUES (?,?,?,?,?,?,?)",
+                (symbol, fingerprint(key), source[:160], guide, eps, topics, guidance_gap(title)),
+            )
     return added
 
 
 def initialize(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS item_features (
+        symbol TEXT,item BLOB,publisher TEXT,guidance INTEGER,eps REAL,topics INTEGER,guidance_gap REAL,
+        PRIMARY KEY(symbol,item))""")
+    db.execute(
+        "CREATE TABLE IF NOT EXISTS polls (checked TEXT, symbol TEXT, added INTEGER, failure TEXT)"
+    )
     db.execute("""CREATE TABLE IF NOT EXISTS items (
         symbol TEXT, item BLOB, headline BLOB, published TEXT, first_seen TEXT, tone INTEGER,
         PRIMARY KEY(symbol,item),UNIQUE(symbol,headline))""")
@@ -73,9 +87,15 @@ def capture(symbols):
                 if feed.tag != "rss":
                     raise ValueError("Expected RSS")
             except (OSError, ValueError, ElementTree.ParseError) as e:
+                db.execute(
+                    "INSERT INTO polls VALUES (?,?,?,?)",
+                    (datetime.now(UTC).isoformat(), symbol, 0, type(e).__name__),
+                )
                 failed.append((symbol, str(e)))
                 continue
-            count = record(db, feed, symbol, datetime.now(UTC))
+            seen = datetime.now(UTC)
+            count = record(db, feed, symbol, seen)
+            db.execute("INSERT INTO polls VALUES (?,?,?,NULL)", (seen.isoformat(), symbol, count))
             db.commit()
             print(symbol, count, flush=True)
         with (ROOT / "prospective.csv").open("w", newline="") as f:
