@@ -1415,7 +1415,7 @@ async function compareEvents() {
   $("#event-method").textContent = {
     earnings: "Reported EPS minus the quoted estimate, divided by the larger of $0.10 or the absolute estimate. Compare qualifying surprises before and after market filters.",
     language: "Positive scores from a locally trained word and phrase classifier. Each month uses only completed five-session outcomes from prior sessions. The holding time changes evaluation, not training.",
-    forward: "Observations received by 6 pm ET are locked before the next open. Initial backlog and stale stories are excluded. Results appear after each holding period closes.",
+    forward: "Observations received by 6 pm ET are locked before the next open. Initial backlog and stale stories are excluded. Entry delays use observed minute prices relative to 9:30. Exits use the daily open.",
     minute: "Buy at the selected minute and sell at 10 am ET. Compare with 9:30 entries on the same stock-days. Drift measures entry price change from 9:30. Bar opens approximate fills and exclude queue effects."
   }[mode] + (minute || forward ? "" : " Historical signals wait two calendar days, then trade after the decision session at the next open. Revisions and survivorship can bias results.");
   $("#event-download").disabled = true;
@@ -1444,7 +1444,7 @@ async function compareEvents() {
       <p class="hint">Each stock-day counts equally. Net returns subtract ${Number(params.bps)*2} bp round trip. Excess returns subtract SPY over the same interval. Overlapping events do not represent a portfolio.</p>` : "") +
       (details.length ? `<div class="panel-head"><h3>Selected events</h3><span>Latest ${Math.min(20,details.length)} of ${details.length}</span></div>
       <div class="table-wrap tall"><table><thead><tr><th>Day</th><th>Ticker</th><th>${signal}</th><th>Net</th><th>vs SPY</th></tr></thead>
-      <tbody>${details.slice(0,20).map(r => `<tr><td>${esc(r.day)}</td><td>${esc(r.symbol)}</td><td>${r.signal == null ? "–" : ["Score","Tone"].includes(signal) ? r.signal.toFixed(4) : pct(r.signal)}</td><td>${r.net == null ? (minute ? "Missing bar" : "Pending") : pct(r.net)}</td><td>${pct(r.edge)}</td></tr>`).join("")}</tbody></table></div>` : `<p class="notice">${missing}</p>`);
+      <tbody>${details.slice(0,20).map(r => `<tr><td>${esc(r.day)}</td><td>${esc(r.symbol)}</td><td>${r.signal == null ? "–" : ["Score","Tone"].includes(signal) ? r.signal.toFixed(4) : pct(r.signal)}</td><td>${r.net == null ? (r.status === "missing bar" ? "Missing bar" : "Pending") : pct(r.net)}</td><td>${pct(r.edge)}</td></tr>`).join("")}</tbody></table></div>` : `<p class="notice">${missing}</p>`);
   } catch (error) {
     if (id === eventRequest) output.textContent = error.message;
   }

@@ -96,6 +96,8 @@ def download(symbol, interval, now):
 def freeze(db, prices, now):
     spy = prices.get("SPY", {})
     days = sorted(spy)
+    if days and datetime.fromisoformat(days[-1] + "T18:00:00").replace(tzinfo=ET) > now:
+        raise ValueError("Incomplete daily session")
     if any(set(series) - set(spy) for series in prices.values()):
         raise ValueError("Incomplete benchmark calendar")
     if not days:

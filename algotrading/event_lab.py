@@ -103,6 +103,25 @@ def intraday(minutes, delay):
     return rows
 
 
+def delayed_entry(row, minutes, delay, h):
+    """Scale adjusted entry prices by same-day minute ratios and leave exits unchanged."""
+    stock_key, edge_key = f"stock{h}", f"edge{h}"
+    if not delay or edge_key not in row:
+        return row
+    result = row.copy()
+    stock = result.pop(stock_key)
+    benchmark = stock - result.pop(edge_key)
+    quotes = minutes.get((row["symbol"], row["entry"]), {})
+    spy = minutes.get(("SPY", row["entry"]), {})
+    if not all(k in series for series in (quotes, spy) for k in (0, delay)):
+        result["missing"] = True
+        return result
+    result[stock_key] = (1 + stock) * quotes[0] / quotes[delay] - 1
+    index = (1 + benchmark) * spy[0] / spy[delay] - 1
+    result[edge_key] = result[stock_key] - index
+    return result
+
+
 def summarize(rows, h, cost):
     settled = [r for r in rows if f"edge{h}" in r]
     edge = [r[f"edge{h}"] - cost for r in settled]
@@ -127,7 +146,7 @@ def study(params, path=None):
         return v
 
     h = int(params.get("horizon", 5))
-    delay = int(params.get("delay", 5))
+    delay = int(params.get("delay", 5 if mode == "minute" else 0))
     window = int(params.get("window", 60))
     if h not in (1, 5) or delay not in (0, 5, 15) or window not in (20, 60):
         raise ValueError("Invalid timing")
@@ -138,7 +157,8 @@ def study(params, path=None):
     liquidity = number("liquidity", 100, 0, 1000000) * 1e6
     symbol = str(params.get("symbol", "")).strip().upper()
     start, end = params.get("start") or "0001-01-01", params.get("end") or "9999-12-31"
-    if date.fromisoformat(start) > date.fromisoformat(end):
+    start, end = date.fromisoformat(start).isoformat(), date.fromisoformat(end).isoformat()
+    if start > end:
         raise ValueError("Start must come before end")
     meta = {}
     if mode in ("forward", "minute"):
@@ -146,6 +166,8 @@ def study(params, path=None):
         if mode == "minute":
             rows = intraday(minutes, delay)
             h = 1
+        else:
+            rows = [delayed_entry(r, minutes, delay, h) for r in rows]
     else:
         rows = archive()
     key = {
@@ -188,7 +210,10 @@ def study(params, path=None):
                 momentum=r.get("momentum"),
                 volatility=r.get("volatility"),
                 liquidity=r.get("liquidity"),
-                training=r.get(f"n{window}"),
+                training=r.get(f"n{window}") if mode == "language" else None,
+                status="settled"
+                if ready
+                else ("missing bar" if mode == "minute" or r.get("missing") else "pending"),
             )
         )
     return dict(

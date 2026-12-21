@@ -24,6 +24,13 @@ class WebTests(unittest.TestCase):
         self.responses = []
         self.handler._json = lambda payload, *args: self.responses.append(payload)
 
+    def test_event_archive_and_empty_forward_workspace(self):
+        self.handler._handle_post("/api/event-study", {"mode": "language", "window": "20"})
+        self.assertGreater(self.responses[-1]["result"]["n"], 0)
+        self.handler._handle_post("/api/event-study", {"mode": "forward"})
+        self.assertEqual(self.responses[-1]["meta"], {})
+        self.assertEqual(self.responses[-1]["details"], [])
+
     def test_overview_coverage_and_catalog(self):
         self.handler._handle_get("/api/overview", {})
         self.assertEqual(self.responses[-1]["covered_symbols"], 4)
