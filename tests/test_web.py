@@ -67,6 +67,12 @@ class WebTests(unittest.TestCase):
         self.assertEqual(job["status"], "completed")
         self.assertEqual(job["result"]["metrics"]["fees"], 0.25)
         self.assertTrue(job["latest"])
+        self.assertEqual(job["timeline"]["starting_cash"], 10000)
+        self.assertEqual(job["timeline"]["sessions"], job["latest"]["total_days"])
+        for tick in job["timeline"]["ticks"]:
+            self.assertEqual(job["points"][tick["index"]]["date"], tick["date"])
+        self.assertEqual(job["points"][-1]["benchmark_value"], job["latest"]["benchmark_value"])
+        self.assertEqual(job["points"][-1]["trades_executed"], job["result"]["trades_executed"])
         self.assertFalse(any(e["type"] == "daily_return" for e in job["events"]))
         self.handler._handle_get(f"/api/backtests/{job['result']['run_id']}/report", {})
         json.dumps(self.responses[-1], default=str, allow_nan=False)

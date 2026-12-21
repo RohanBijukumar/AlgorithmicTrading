@@ -232,6 +232,14 @@ def run_backtest(
     emit(
         {
             "type": "started",
+            "timeline": {
+                "starting_cash": starting_cash,
+                "sessions": len(dates),
+                "ticks": [
+                    {"index": i, "date": str(dates[i])}
+                    for i in sorted({round(j * (len(dates) - 1) / 4) for j in range(5)})
+                ],
+            },
             "message": f"Running {strategy_name} across {len(selected)} symbols; next-session open, ${params['commission']:.2f} commission, {params['slippage_bps']:g} bps slippage",
         }
     )
@@ -291,6 +299,7 @@ def run_backtest(
             "completed_days": index + 1,
             "total_days": len(dates),
             "trades_executed": len(broker.trades),
+            "benchmark_value": bvalue,
             "benchmark_return": bvalue / starting_cash - 1 if bvalue is not None else None,
         }
         daily["message"] = (

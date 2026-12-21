@@ -368,6 +368,33 @@ class LedgerSafetyTests(unittest.TestCase):
         self.assertIsNone(metrics["cagr"])
         self.assertIsNone(performance_metrics([{"total_value": 100}] * 3, 100)["sharpe"])
 
+    def test_sampled_progress_preserves_sessions_and_full_axis(self):
+        jobs = JobStore()
+        key = jobs.create()
+        timeline = {"sessions": 1200, "starting_cash": 100, "ticks": []}
+        jobs.emit(key, {"type": "started", "timeline": timeline})
+        for i in range(701):
+            jobs.emit(
+                key,
+                dict(
+                    type="daily_return",
+                    date=str(i),
+                    total_value=100 + i,
+                    cash=100,
+                    market_value=i,
+                    benchmark_value=200 + i,
+                ),
+            )
+        snapshot = jobs.snapshot(key, after=1)
+        self.assertEqual(snapshot["events"], [])
+        self.assertEqual(snapshot["timeline"], timeline)
+        points = snapshot["points"]
+        self.assertEqual(len(points), 260)
+        self.assertEqual((points[0]["session"], points[-1]["session"]), (1, 701))
+        for point in points:
+            self.assertEqual(point["session"], int(point["date"]) + 1)
+            self.assertEqual(point["benchmark_value"], 199 + point["session"])
+
     def test_jobs_coalesce_metrics_and_bound_activity(self):
         jobs = JobStore()
         key = jobs.create()

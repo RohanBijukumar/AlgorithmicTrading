@@ -43,10 +43,18 @@ class JobStore:
     def emit(self, key, event):
         with self.lock:
             job = self.jobs[key]
+            if event.get("type") == "started" and "timeline" in event:
+                # Keep the axis available after the start event leaves the bounded log.
+                job["timeline"] = event["timeline"]
             if event.get("type") == "daily_return":
                 job["latest"] = event
                 job["points"].append(
-                    {k: event[k] for k in ("date", "cash", "market_value", "total_value")}
+                    {
+                        "session": len(job["points"]) + 1,
+                        **{k: event[k] for k in ("date", "cash", "market_value", "total_value")},
+                        "benchmark_value": event.get("benchmark_value"),
+                        "trades_executed": event.get("trades_executed", 0),
+                    }
                 )
             else:
                 job["cursor"] += 1
