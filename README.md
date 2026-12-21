@@ -7,6 +7,10 @@ I have a cleaner, more user-friendly readme in the works, but for now, this is s
 
 A local research workspace for historical market data, simulated portfolios, and strategy backtesting. The web UI and CLI share the same SQLite database. No brokerage account, cloud service, or paid API is required. This is a simulator, not a live execution system.
 
+[**Full articles, earnings surprises and automatic collection**](docs/articles/README.md)
+
+Compare titles and full text on the same stories, inspect 420 simulated portfolios and see how the collector records when information first became available locally.
+
 [**News, commentary and forum sentiment**](docs/sentiment/README.md)
 
 The research tools score title tone, unusual attention and disagreement, and capture fresh RSS observations by first-seen time. The historical comparisons found no consistent improvement after execution costs.
