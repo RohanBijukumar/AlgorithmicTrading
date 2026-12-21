@@ -309,7 +309,7 @@ def create_app(settings=None, verifier=None):
                 finally:
                     runtime.request_slots.release()
             elif (
-                path in ("/", "/index.html", "/app.js", "/styles.css", "/lucide.min.js")
+                path in ("/", "/index.html", "/app.js", "/styles.css", "/lucide.min.js", "/mono.woff2")
                 and not mutation
             ):
                 file = STATIC_DIR / ("index.html" if path == "/" else path.lstrip("/"))

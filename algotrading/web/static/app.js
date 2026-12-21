@@ -31,7 +31,12 @@ const state = {
   reportRequest: 0,
   overviewRequest: 0
 };
-const PALETTE = ["#75dca9", "#80b7ee", "#edbe6c", "#ee899b", "#c2a4ef", "#88d6dc", "#cbd280", "#e6a978", "#a2a9b4", "#e574d0", "#63aa91", "#b79f72"];
+const seriesColor = (i, resolve = false) => {
+  const shade = name => resolve ? color(name) : "var(--" + name + ")";
+  const palette = [shade("accent"), shade("info"), shade("ok"), shade("danger"),
+    "#b68bce", "#e09368", "#73b0aa", "#9594d0", "#adad71", "#c578a1", "#8da6a9", "#bb936b"];
+  return palette[i % palette.length];
+};
 const METRICS = {
   price: "Adjusted price",
   return: "Return",
@@ -561,7 +566,7 @@ async function loadBars(symbols, from, to, metric = "price") {
     ctx = canvas.getContext("2d");
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.fillStyle = color("muted");
-  ctx.font = "13px system-ui";
+  ctx.font = "13px RobotoMono, monospace";
   ctx.fillText("Loading...", 30, 40);
   const results = await Promise.allSettled(symbols.map(async symbol => {
     const {
@@ -748,12 +753,12 @@ function drawMarket() {
   canvas.height = Math.round(height * dpr);
   ctx.scale(dpr, dpr);
   ctx.clearRect(0, 0, width, height);
-  ctx.font = "11px system-ui";
+  ctx.font = "11px RobotoMono, monospace";
   ctx.fillStyle = color("muted");
   const metric = state.marketMetric;
   const series = state.bars.map((s, i) => ({
     ...s,
-    color: PALETTE[i % PALETTE.length],
+    color: seriesColor(i, true),
     points: s.bars.filter(b => b[metric] != null && Number.isFinite(b[metric]))
   })).filter(s => s.points.length);
   if (!series.length) {
@@ -1372,7 +1377,7 @@ async function compareRuns() {
   $("#comparison-note").textContent = "Return from starting capital / shared sessions";
   drawSeries("#comparison-chart", reports.map((r, i) => ({
     name: "#" + r.run.id + " " + strategyName(r.run.strategy_name),
-    color: PALETTE[i],
+    color: seriesColor(i),
     points: r.equity.filter(p => dates.has(p.date)).map(p => ({
       date: p.date,
       value: p.return
@@ -1383,7 +1388,7 @@ async function compareRuns() {
   });
   $("#comparison-table").innerHTML = '<table><thead><tr><th>Run</th><th>Net return</th><th>Max drawdown</th><th>Sharpe</th><th>Fees + slippage</th><th>Cash</th></tr></thead><tbody>' + reports.map((r, i) => {
     const s = r.run.result_summary;
-    return '<tr><td><span class="legend-swatch" style="background:' + PALETTE[i] + '"></span> #' + r.run.id + ' ' + esc(strategyName(r.run.strategy_name)) + '</td><td class="' + sign(s.total_return) + '">' + pct(s.total_return) + '</td><td class="negative">' + pct(s.max_drawdown) + '</td><td>' + fixed(s.sharpe) + '</td><td>' + money((s.fees || 0) + (s.slippage || 0)) + '</td><td>' + pct(s.cash_pct) + '</td></tr>';
+    return '<tr><td><span class="legend-swatch" style="background:' + seriesColor(i) + '"></span> #' + r.run.id + ' ' + esc(strategyName(r.run.strategy_name)) + '</td><td class="' + sign(s.total_return) + '">' + pct(s.total_return) + '</td><td class="negative">' + pct(s.max_drawdown) + '</td><td>' + fixed(s.sharpe) + '</td><td>' + money((s.fees || 0) + (s.slippage || 0)) + '</td><td>' + pct(s.cash_pct) + '</td></tr>';
   }).join("") + '</tbody></table>';
   $("#comparison").scrollIntoView({
     behavior: "smooth",
@@ -1772,7 +1777,7 @@ function bindActions() {
   window.addEventListener("hashchange", () => navigate(location.hash.slice(1)));
 }
 async function init() {
-  document.documentElement.dataset.theme = localStorage.getItem("theme") || "light";
+  document.documentElement.dataset.theme = localStorage.getItem("theme") || "dark";
   $("#theme-toggle").innerHTML = icon(document.documentElement.dataset.theme === "dark" ? "sun" : "moon");
   $$("#backtest-form [data-param] input, #backtest-form details input").forEach(input => {
     const hint = document.createElement("small");

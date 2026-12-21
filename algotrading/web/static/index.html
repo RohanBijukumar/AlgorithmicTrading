@@ -1,9 +1,10 @@
 <!doctype html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark light">
   <title>AlgorithmicTrading | Research Workspace</title>
+  <link rel="preload" href="/mono.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/styles.css">
   <script src="/lucide.min.js" defer></script>
   <script src="/app.js" defer></script>
@@ -11,9 +12,8 @@
 <body>
   <a class="skip-link" href="#main">Skip to workspace</a>
   <div class="app-shell">
-    <aside class="sidebar">
-      <a class="brand" href="#overview" title="Open workspace overview"><span class="brand-mark"><i data-lucide="chart-no-axes-column-increasing"></i></span><span><strong>AlgorithmicTrading</strong><small>RESEARCH WORKSPACE</small></span></a>
-      <div class="workspace-label">WORKSPACE</div>
+    <header class="masthead">
+      <a class="brand" href="#overview" title="Open workspace overview"><svg viewBox="0 0 40 32" width="40" height="32" aria-hidden="true"><g stroke="currentColor" fill="none" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"><rect x="2" y="3" width="36" height="26" rx="6"/><path d="M10 17v5m6-11v11m6-7v7m6-13v13"/></g></svg><strong>AlgorithmicTrading</strong></a>
       <nav class="nav-tabs" aria-label="Primary">
         <button class="nav-tab active" data-view="overview" title="Workspace and data readiness"><i data-lucide="layout-dashboard"></i>Overview</button>
         <button class="nav-tab" data-view="market" title="Explore and download price history"><i data-lucide="chart-candlestick"></i>Market</button>
@@ -21,13 +21,8 @@
         <button class="nav-tab" data-view="portfolio" title="Positions, cash, and simulated trades"><i data-lucide="wallet"></i>Portfolios</button>
         <button class="nav-tab" data-view="runs" title="Compare saved backtest results"><i data-lucide="git-compare-arrows"></i>Run Library</button>
       </nav>
-      <div class="sidebar-bottom">
-        <span class="environment-label"><span class="status-dot" id="status-dot"></span><span id="status-text">Connecting</span></span>
-        <span class="local-label">LOCAL SIMULATION</span>
-        <span id="db-path" class="db-path" title="Shared storage for web and CLI">SQLite</span>
-        <button class="subtle-button" id="help-open" title="Execution assumptions and terminology"><i data-lucide="circle-help"></i>Reference</button>
-      </div>
-    </aside>
+      <button class="subtle-button" id="help-open" title="Execution assumptions and terminology"><i data-lucide="circle-help"></i>Reference</button>
+    </header>
     <main class="workspace" id="main">
       <header class="topbar">
         <div><h1 id="view-title">Overview</h1><p id="view-subtitle">Your research workspace</p></div>
@@ -284,6 +279,11 @@
         </section>
       </section>
     </main>
+    <footer class="workspace-footer">
+      <span class="environment-label"><span class="status-dot" id="status-dot"></span><span id="status-text">Connecting</span></span>
+      <span class="local-label">LOCAL SIMULATION</span>
+      <span id="db-path" class="db-path" title="Shared storage for web and CLI">SQLite</span>
+    </footer>
   </div>
   <dialog id="help-dialog"><div class="panel-head"><h2>Research reference</h2><button class="icon-button" id="help-close" title="Close reference" aria-label="Close reference"><i data-lucide="x"></i></button></div>
     <dl><dt>Return</dt><dd>Change from starting capital, after trading costs. Green is positive; red is negative.</dd><dt>Drawdown</dt><dd>Decline from the highest portfolio value reached so far.</dd><dt>Sharpe / Sortino</dt><dd>Return relative to total / downside volatility. Undefined ratios show a dash.</dd><dt>Execution</dt><dd>Backtest signals use the close; orders fill at the next session's adjusted open. Manual trades use an exact-session adjusted close.</dd><dt>Data basis</dt><dd>USD, adjusted-price simulation. Shares are normalized units; dividends and splits are not separate ledger events.</dd><dt>Universe</dt><dd>@universe includes tracked listings during the window. @topN fixes the top N by USD market cap using a snapshot on or up to seven days before the start. For @liquidN and @volumeN, rank stocks by average daily dollars or shares traded over the 30 sessions before the start. No later replacements.</dd><dt>Research limits</dt><dd>Incomplete historical coverage can bias results. Known exits settle at the recorded amount. Other missing held prices carry forward and are flagged. Neural and discovery strategies are experimental.</dd><dt>CLI</dt><dd>The web workspace and python3 -m algotrading share the same local database. See README.md for setup and help.md for command reference.</dd></dl>
