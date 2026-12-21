@@ -108,7 +108,42 @@
       </section>
 
       <section class="view" id="view-backtest" aria-label="Strategy Lab">
-        <div class="lab-layout">
+        <div class="segmented" role="group" aria-label="Test type" id="lab-switch">
+          <button id="portfolio-tab" aria-pressed="true" class="active">Portfolio backtest</button>
+          <button id="event-tab" aria-pressed="false" title="Compare earnings, language models, forward signals and minute fills">Event studies</button>
+        </div>
+        <div class="lab-layout" id="event-panel" hidden>
+          <section class="panel lab-config">
+            <div class="panel-head"><h2>Event study</h2><button id="event-reset" class="subtle-button">Reset filters</button></div>
+            <form id="event-form" class="form-grid">
+              <label class="full-width">Experiment<select name="mode">
+                <option value="earnings">Earnings surprise</option>
+                <option value="language">Full-article classifier</option>
+                <option value="forward">Forward observations</option>
+                <option value="minute">Minute execution</option>
+              </select></label>
+              <label data-modes="forward" class="full-width">Forward signal<select name="signal"><option value="tone">Positive news tone</option><option value="eps">Earnings surprise</option></select></label>
+              <label data-modes="language" class="full-width">Training history<select name="window"><option value="60">60 sessions</option><option value="20">20 sessions</option></select></label>
+              <label data-modes="minute">Entry (ET)<select name="delay"><option value="0">9:30 am</option><option value="5" selected>9:35 am</option><option value="15">9:45 am</option></select></label>
+              <label data-modes="earnings language forward">Holding time<select name="horizon"><option value="1">1 session</option><option value="5" selected>5 sessions</option></select></label>
+              <label>Cost per side (bp)<input name="bps" type="number" min="0" max="500" step="any" required value="10" title="10 basis points equals 0.10% each way"></label>
+              <label class="full-width">Ticker (optional)<input name="symbol" placeholder="All available stocks" maxlength="12" autocomplete="off"></label>
+              <label>First date<input name="start" type="date"></label>
+              <label>Last date<input name="end" type="date"></label>
+              <label data-modes="earnings forward" id="beat-filter">EPS beat above (%)<input name="beat" type="number" min="-100" max="1000" step="any" value="0" required></label>
+              <label data-modes="earnings language forward">Min. 5-day gain (%)<input name="momentum" type="number" min="-100" max="1000" step="any" value="0" required></label>
+              <label data-modes="earnings language forward">Max. daily vol. (%)<input name="volatility" type="number" min="0" max="100" step="any" value="3" required title="Standard deviation of daily returns over 20 sessions"></label>
+              <label data-modes="earnings language forward">Min. volume ($M)<input name="liquidity" type="number" min="0" max="1000000" step="any" value="100" required title="Average daily dollar volume over 20 sessions, in millions"></label>
+              <button class="full-width" type="submit">Run comparison</button>
+            </form>
+          </section>
+          <section class="panel lab-results" aria-label="Study results">
+            <div class="panel-head"><h2 id="event-title">Comparison</h2><button class="secondary-button" disabled id="event-download">Export CSV</button></div>
+            <p class="hint" id="event-method"></p>
+            <div id="event-results" aria-live="polite"></div>
+          </section>
+        </div>
+        <div class="lab-layout" id="portfolio-panel">
           <section class="panel lab-config">
             <div class="panel-head"><h2>Configuration</h2><span id="strategy-count"></span></div>
             <form id="backtest-form" class="form-grid">

@@ -319,3 +319,14 @@ input:not([type="checkbox"]),select { border-color:color-mix(in srgb,var(--line)
 #selection-info,#preflight-result details { font-size:12px; color:var(--muted); overflow-wrap:anywhere; }
 #selection-info { border-left:2px solid currentColor; padding-left:8px; }
 .symbol-picker,#preflight-result { min-width:0; }
+
+#lab-switch { margin-bottom:18px; }
+#event-form { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; }
+#event-form input,#event-form select { width:100%; min-width:0; }
+#event-results .hint { margin:14px 0 20px; }
+#event-results .badge { margin:0 0 14px; }
+#event-results tbody tr:last-child:first-child,
+#event-results .table-wrap:not(.tall) tbody tr:last-child { background:var(--selection); }
+#event-results h3 { margin:0; font-size:14px; }
+#event-results table { width:100%; }
+#event-results .table-wrap { max-width:100%; }

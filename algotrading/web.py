@@ -199,7 +199,12 @@ class AppHandler(BaseHTTPRequestHandler):
             self._json({"error": "not found"}, HTTPStatus.NOT_FOUND)
 
     def _handle_post(self, path: str, body: dict) -> None:
-        if path == "/api/market/caps/import":
+        if path == "/api/event-study":
+            from .event_lab import study
+
+            path = self.database.path.parent / "research" / "articles" / "testing.db"
+            self._json(study(body, path))
+        elif path == "/api/market/caps/import":
             from .market_caps import MarketCapService
 
             self._json(MarketCapService(self.database).import_history(body))
