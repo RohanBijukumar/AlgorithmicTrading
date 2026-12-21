@@ -19,7 +19,8 @@ CACHE = ROOT / "tuning"
 GRID = json.loads((OUT / "grid.json").read_text())
 DEV = range(2007, 2019)
 VAL = range(2019, 2023)
-TEST = range(2023, 2026)
+CONFIRM = range(2023, 2026)
+TEST = (2026,)
 SEEDS = (7, 19, 42, 71, 113)
 
 
@@ -110,6 +111,8 @@ def cases(year):
     if year in VAL:
         return (0, *SEEDS)
     if year in TEST:
+        return (0, 307, 353, 397, 431, 491)
+    if year in CONFIRM:
         return (0, 131, 157, 199, 233, 269)
     raise ValueError(year)
 
@@ -147,7 +150,7 @@ def nominate(rule):
     return max(candidates, key=candidates.get)
 
 
-def passes(rows, base):
+def passes(rows, base, seeds):
     # Require improvements under both ordinary and adverse execution.
     def gain(seed):
         return mean(r["growth"] for r in rows if r["seed"] == seed) - mean(
@@ -156,16 +159,18 @@ def passes(rows, base):
 
     return (
         gain(0) > 0
-        and median(gain(s) for s in SEEDS) > 0
+        and median(gain(s) for s in seeds) > 0
         and metric(rows, "growth") > metric(base, "growth")
         and score(rows) > score(base)
         and metric(rows, "dd") <= metric(base, "dd") + 0.05
     )
 
 
-def select(nominations):
+def select(nominations, years):
     return {
-        rule: i if i and passes(read(rule, i, VAL), read(rule, 0, VAL)) else 0
+        rule: i
+        if i and passes(read(rule, i, years), read(rule, 0, years), cases(years[0])[1:])
+        else 0
         for rule, i in nominations.items()
     }
 
@@ -179,9 +184,14 @@ def search():
     nominees = {rule: nominate(rule) for rule in GRID}
     print("Nominees", nominees, flush=True)
     run(VAL, paired(nominees), cases)
-    locked = select(nominees)
+    locked = select(nominees, VAL)
     (OUT / "locked.json").write_text(json.dumps(locked, indent=2) + "\n")
     print("Locked", locked, flush=True)
+    run(CONFIRM, paired(locked), cases)
+    final = select(locked, CONFIRM)
+    (OUT / "final.json").write_text(json.dumps(final, indent=2) + "\n")
+    print("Final", final, flush=True)
+    run(TEST, paired(final), cases)
 
 
 if __name__ == "__main__":
