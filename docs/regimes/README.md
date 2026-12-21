@@ -1,6 +1,8 @@
 # Regime rotation
 
-In Strategy Lab, select **Regime rotation** and review the dates before running. The preset ranks 100 stocks by trailing 30-session dollar volume at the start. That list stays fixed for one app run. The strategy can also trade SPY, TLT, GLD and SHY. VIX is a signal only.
+This page describes the original settings. The [current defaults](../tuning/README.md) review every ten sessions and move 25% toward the new mix.
+
+In Strategy Lab, select **More strategy presets → Original rotation** and review the dates before running. The preset ranks 100 stocks by trailing 30-session dollar volume at the start. That list stays fixed for one app run. The strategy can also trade SPY, TLT, GLD and SHY. VIX is a signal only.
 
 The first review selects a strategy outright. Every five SPY sessions after that, the default transition moves halfway toward the latest choice. Two reviews under a new regime take its share from zero to 50% to 75%. Set **Transition per review** to 100% for an immediate switch. The mix applies to strategies, so changing stock rankings can still trigger full exits. Even severe stress can leave substantial stock exposure.
 

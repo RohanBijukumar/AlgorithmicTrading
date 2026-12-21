@@ -35,6 +35,10 @@ Strategy Lab now offers ETF ridge, Stock ridge, Short ETF momentum and Short SPY
 
 The second study contributed six research presets. Four experimental rules add rank retention, volatility targeting, SPY-based cash reserves and multi-horizon ETF trend allocation. The 600-configuration study found no reliable excess return after correcting for the search.
 
+[**Strategy defaults and holdout results**](docs/tuning/README.md)
+
+The latest search compared 131 configurations across 25 strategies. Short-term ridge and regime rotation passed both validation windows. Both trailed their original defaults under ordinary fills in January–November 2026. In Strategy Lab, select a strategy for the new defaults or open **More strategy presets** to compare **Original ETF ridge** and **Original rotation**.
+
 [**Regime rotation and comparison with SPY**](docs/regimes/README.md)
 
 Choose **Regime rotation** in Strategy Lab to blend momentum, defensive funds and short-term reversal. Open **Full report → Market regime decisions** to see what changed at each review. The simpler SPY trend brake performed better in the historical comparison.
