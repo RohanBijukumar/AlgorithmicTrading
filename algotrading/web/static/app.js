@@ -566,7 +566,7 @@ async function loadBars(symbols, from, to, metric = "price") {
     ctx = canvas.getContext("2d");
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.fillStyle = color("muted");
-  ctx.font = "13px system-ui, sans-serif";
+  ctx.font = "13px RobotoMono, monospace";
   ctx.fillText("Loading...", 30, 40);
   const results = await Promise.allSettled(symbols.map(async symbol => {
     const {
@@ -787,7 +787,7 @@ function drawMarket() {
   canvas.height = Math.round(height * dpr);
   ctx.scale(dpr, dpr);
   ctx.clearRect(0, 0, width, height);
-  ctx.font = "11px system-ui, sans-serif";
+  ctx.font = "11px RobotoMono, monospace";
   ctx.fillStyle = color("muted");
   const metric = state.marketMetric;
   const series = state.bars.map((s, i) => ({
@@ -998,7 +998,7 @@ async function loadStrategies() {
   state.catalog = catalog;
   $("#strategy-count").textContent = catalog.length + " strategies";
   $("#strategy-select").innerHTML = catalog.map(s => '<option value="' + esc(s.id) + '" title="' + esc(s.description) + '">' + esc(s.name) + '</option>').join("");
-  $("#strategy-list").innerHTML = catalog.map(s => '<button class="strategy-item" data-preset="' + esc(s.id) + '" title="Configure ' + esc(s.name) + '"><span class="badge ' + (s.category === "Experimental" ? "neutral" : "") + '">' + esc(s.category) + '</span><strong>' + esc(s.name) + '</strong><p>' + esc(s.description) + '</p></button>').join("");
+  $("#strategy-list").innerHTML = catalog.map(s => '<button class="strategy-item" data-preset="' + esc(s.id) + '" title="Configure ' + esc(s.name) + '"><span class="badge ' + (s.category === "Experimental" ? "experimental" : "") + '">' + esc(s.category) + '</span><strong>' + esc(s.name) + '</strong><p>' + esc(s.description) + '</p></button>').join("");
   setStrategy("buy-and-hold", true);
 }
 
@@ -1084,6 +1084,7 @@ function setStrategy(id, useBasket = false, overrides = null) {
   state.lastStrategy = id;
   $("#strategy-select").value = id;
   $("#strategy-category").textContent = profile.category;
+  $("#strategy-category").classList.toggle("experimental", profile.category === "Experimental");
   $("#strategy-description").textContent = profile.description;
   const form = $("#backtest-form"),
     defaults = {
@@ -1531,7 +1532,7 @@ function applyTheme(theme) {
   document.documentElement.dataset.theme = theme;
   const button = $("#theme-toggle");
   const label = theme === "dark" ? "Light mode" : "Dark mode";
-  button.innerHTML = icon(theme === "dark" ? "sun" : "moon") + label;
+  button.innerHTML = icon(theme === "dark" ? "sun" : "moon");
   button.title = "Switch to " + label.toLowerCase();
   button.setAttribute("aria-label", button.title);
   decorate();

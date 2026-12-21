@@ -4,6 +4,7 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark light">
   <title>AlgorithmicTrading | Research Workspace</title>
+  <link rel="preload" href="/mono.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/styles.css">
   <script src="/lucide.min.js" defer></script>
   <script src="/app.js" defer></script>
@@ -20,12 +21,15 @@
         <button class="nav-tab" data-view="portfolio" title="Positions, cash, and simulated trades"><i data-lucide="wallet"></i>Portfolios</button>
         <button class="nav-tab" data-view="runs" title="Compare saved backtest results"><i data-lucide="git-compare-arrows"></i>Run Library</button>
       </nav>
-      <button class="subtle-button" id="help-open" title="Execution assumptions and terminology"><i data-lucide="circle-help"></i>Reference</button>
+      <div class="header-actions">
+        <button class="subtle-button" id="help-open" aria-label="Reference" title="Execution assumptions and terminology"><i data-lucide="circle-help"></i><span>Reference</span></button>
+        <button class="icon-button" id="theme-toggle" title="Switch color theme" aria-label="Switch color theme"><i data-lucide="sun"></i></button>
+      </div>
     </header>
     <main class="workspace" id="main">
       <header class="topbar">
         <div><h1 id="view-title">Overview</h1><p id="view-subtitle">Your research workspace</p></div>
-        <div class="toolbar"><button class="primary-button" id="new-test" data-go="backtest" title="Configure a new backtest"><i data-lucide="plus"></i>New backtest</button><button class="secondary-button" id="theme-toggle" title="Switch color theme" aria-label="Switch color theme"><i data-lucide="sun"></i></button><button class="icon-button" id="refresh-all" title="Refresh current view" aria-label="Refresh current view"><i data-lucide="refresh-cw"></i></button></div>
+        <div class="toolbar"><button class="primary-button" id="new-test" data-go="backtest" title="Configure a new backtest"><i data-lucide="plus"></i>New backtest</button><button class="icon-button" id="refresh-all" title="Refresh current view" aria-label="Refresh current view"><i data-lucide="refresh-cw"></i></button></div>
       </header>
       <div id="update-status" class="hint" role="status" hidden></div>
       <div id="account-controls" class="account-controls" hidden><span id="account-label"></span><a id="account-logout" class="subtle-button" href="/cdn-cgi/access/logout" title="End this browser's access session"><i data-lucide="log-out"></i>Sign out</a></div>
