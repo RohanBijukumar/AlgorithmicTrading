@@ -6,6 +6,7 @@ COPY requirements-hosted.txt ./
 RUN pip install --require-hashes -r requirements-hosted.txt
 COPY pyproject.toml README.md ./
 COPY algotrading ./algotrading
+COPY tools/article_capture.py tools/article_features.py tools/forward.py tools/news_capture.py tools/text_signals.py ./tools/
 RUN pip install --no-deps . && \
     useradd --uid 10001 --create-home researcher && \
     mkdir -p /var/lib/algotrading && \

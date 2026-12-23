@@ -74,10 +74,11 @@ def initialize(db):
         PRIMARY KEY(symbol,item),UNIQUE(symbol,headline))""")
 
 
-def capture(symbols):
-    ROOT.mkdir(parents=True, exist_ok=True)
+def capture(symbols, root=None):
+    root = root or ROOT
+    root.mkdir(parents=True, exist_ok=True)
     failed = []
-    with sqlite3.connect(ROOT / "observations.db") as db:
+    with sqlite3.connect(root / "observations.db") as db:
         initialize(db)
         for symbol in dict.fromkeys(s.upper() for s in symbols):
             if not re.fullmatch("[A-Z]{3,5}", symbol):
@@ -98,7 +99,7 @@ def capture(symbols):
             db.execute("INSERT INTO polls VALUES (?,?,?,NULL)", (seen.isoformat(), symbol, count))
             db.commit()
             print(symbol, count, flush=True)
-        with (ROOT / "prospective.csv").open("w", newline="") as f:
+        with (root / "prospective.csv").open("w", newline="") as f:
             writer = csv.writer(f)
             writer.writerow(["utc_first_seen_day", "symbol", "positive", "negative", "neutral"])
             writer.writerows(

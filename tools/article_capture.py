@@ -99,11 +99,12 @@ def releases(db):
     return added, skips
 
 
-def main():
-    CACHE.mkdir(parents=True, exist_ok=True)
+def main(research=None):
+    cache = research / "articles" if research is not None else CACHE
+    cache.mkdir(parents=True, exist_ok=True)
     errors = []
     try:
-        with sqlite3.connect(CACHE / "forward.db") as db:
+        with sqlite3.connect(cache / "forward.db") as db:
             db.execute(
                 "CREATE TABLE IF NOT EXISTS polls(checked TEXT,added INTEGER, skipped INTEGER, failure TEXT)"
             )
@@ -125,13 +126,13 @@ def main():
     except Exception as e:
         errors.append(str(e))
     try:
-        capture(WATCH)
+        capture(WATCH, research / "text" if research is not None else None)
     except Exception as e:
         errors.append(str(e))
     try:
         from tools.forward import collect
 
-        collect(WATCH, len(errors))
+        collect(WATCH, len(errors), research=research)
     except Exception as e:
         errors.append(str(e))
     if errors:

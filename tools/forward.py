@@ -16,7 +16,9 @@ ET = ZoneInfo("America/New_York")
 DELAYS = (0, 5, 15, 30)
 
 
-def ingest(db):
+def ingest(db, research=None):
+    text = research / "text" if research is not None else ROOT
+    articles = research / "articles" if research is not None else CACHE
     db.executescript("""
     CREATE TABLE IF NOT EXISTS observations(
       feed TEXT,key BLOB,symbol TEXT,published TEXT,seen TEXT,tone REAL,eps REAL,
@@ -32,13 +34,13 @@ def ingest(db):
     for feed, path, query in [
         (
             "news",
-            ROOT / "observations.db",
+            text / "observations.db",
             """SELECT i.item,i.symbol,i.published,i.first_seen,i.tone,f.eps
         FROM items i LEFT JOIN item_features f USING(symbol,item)""",
         ),
         (
             "release",
-            CACHE / "forward.db",
+            articles / "forward.db",
             """SELECT link,symbol,published,first_seen,tone,eps
         FROM releases WHERE symbol IS NOT NULL""",
         ),
@@ -143,11 +145,12 @@ def freeze(db, prices, now):
             )
 
 
-def collect(watch, feed_errors=0):
+def collect(watch, feed_errors=0, *, research=None):
+    articles = research / "articles" if research is not None else CACHE
     errors = [f"{feed_errors} feed failures"] if feed_errors else []
     now = datetime.now(UTC)
-    with sqlite3.connect(CACHE / "testing.db", timeout=15) as db:
-        ingest(db)
+    with sqlite3.connect(articles / "testing.db", timeout=15) as db:
+        ingest(db, research)
         prices = {}
         for s in ("SPY", *watch):
             for interval in ("1d", "1m"):
