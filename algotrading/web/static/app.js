@@ -1643,7 +1643,7 @@ async function compareEvents() {
     eventRows = details;
     $("#event-download").disabled = !details.length;
     const info = meta.checked ? `Last collection ${new Date(meta.checked).toLocaleString()} · ${meta.observations} linked stories · ${meta.fresh} fresh · ${meta.locked} locked signals` : "";
-    const status = meta.checked ? `<p class="hint">${esc(info)}${meta.errors.length ? " · " + esc(meta.errors.join(", ")) : ""}${Date.now() - Date.parse(meta.checked) > 28800000 ? " · Collection overdue" : ""}</p>` : "";
+    const status = meta.checked ? `<p class="hint">${esc(info)}${meta.errors.length ? " · " + esc(meta.errors.join(", ")) : ""}</p>` : "";
     const range = data.coverage ? `${data.first} – ${data.last} · ${data.coverage} stock-days` : "";
     const missing = (minute || forward) && !meta.checked ? "No collector data in this workspace. Historical studies remain available." :
       forward && !meta.locked ? "Waiting for the first eligible session. No trades have been scored." :
@@ -2045,6 +2045,12 @@ async function init() {
       $("#account-controls").hidden = false;
       $(".local-label").textContent = "PRIVATE SIMULATION";
       $("#account-logout").onclick = clearHostedSession;
+    } else {
+      const collectOnOpen = () => post("/api/articles/open").catch(error => toast(error.message));
+      collectOnOpen();
+      window.addEventListener("pageshow", event => {
+        if (event.persisted) collectOnOpen();
+      });
     }
     $("#db-path").textContent = health.db.split(/[\\/]/).pop();
     $("#db-path").title = health.db;

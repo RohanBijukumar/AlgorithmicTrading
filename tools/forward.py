@@ -3,6 +3,7 @@
 import json
 import sqlite3
 from collections import defaultdict
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from math import isfinite
 from statistics import mean
@@ -47,7 +48,7 @@ def ingest(db, research=None):
     ]:
         if not path.exists():
             continue
-        with sqlite3.connect(f"file:{path}?mode=ro", uri=True) as source:
+        with closing(sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)) as source:
             rows = list(source.execute(query))
         initial = {}
         for _, symbol, _, seen, _, _ in rows:
@@ -149,7 +150,7 @@ def collect(watch, feed_errors=0, *, research=None):
     articles = research / "articles" if research is not None else CACHE
     errors = [f"{feed_errors} feed failures"] if feed_errors else []
     now = datetime.now(UTC)
-    with sqlite3.connect(articles / "testing.db", timeout=15) as db:
+    with closing(sqlite3.connect(articles / "testing.db", timeout=15)) as db, db:
         ingest(db, research)
         prices = {}
         for s in ("SPY", *watch):

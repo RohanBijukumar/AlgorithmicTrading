@@ -5,6 +5,7 @@ import csv
 import re
 import sqlite3
 import urllib.parse
+from contextlib import closing
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from xml.etree import ElementTree
@@ -78,7 +79,7 @@ def capture(symbols, root=None):
     root = root or ROOT
     root.mkdir(parents=True, exist_ok=True)
     failed = []
-    with sqlite3.connect(root / "observations.db") as db:
+    with closing(sqlite3.connect(root / "observations.db")) as db, db:
         initialize(db)
         for symbol in dict.fromkeys(s.upper() for s in symbols):
             if not re.fullmatch("[A-Z]{3,5}", symbol):

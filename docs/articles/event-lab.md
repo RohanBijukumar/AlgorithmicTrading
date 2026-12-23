@@ -46,7 +46,7 @@ Both archives impose a two-calendar-day lag before the decision session, followe
 
 ## Forward collection
 
-The existing six-hour local schedule runs `python3 -m tools.article_capture`. The schedule belongs to this device. For a separate checkout install the articles extra, then schedule the command from the repository root. The collector also stores Yahoo price samples for AAPL, MSFT, NVDA, TSLA, AMZN, GOOGL, META, AMD and SPY. Only watched symbols qualify for forward signals. The workspace reads `research/articles/testing.db` beside its market database. Hosted workspaces without a collector show an empty state. The active collector views refresh on return and every 15 minutes when the form is idle.
+The [local collector](README.md#automatic-collection) starts on the first website visit of each day. A missed visit can leave gaps in the data or miss the signal window below. The collector also stores Yahoo price samples for AAPL, MSFT, NVDA, TSLA, AMZN, GOOGL, META, AMD and SPY. Only watched symbols qualify for forward signals. The workspace reads `research/articles/testing.db` beside its market database. Hosted workspaces without a collector show an empty state. The active collector views refresh on return and every 15 minutes when the form is idle.
 
 - Retain first-seen records. Exclude publications predating the first observation for each source type and ticker, and stories over 24 hours old when received.
 - Aggregate fresh observations first seen in the 24 hours ending at 6 pm New York time on a completed US trading day. This deliberately skips some weekend and holiday news. Freeze once before 9:25 am the following calendar day. Missed decisions stay missing.

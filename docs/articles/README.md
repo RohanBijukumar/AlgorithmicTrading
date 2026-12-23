@@ -61,7 +61,9 @@ The archive lag cannot establish original availability or undo revised stories. 
 
 ## Automatic collection
 
-The local Codex schedule runs `python3 -m tools.article_capture` every six hours while the device is available. Cloning this repo does not copy that schedule. Install the optional dependencies with `python3 -m pip install '.[articles]'`.
+Open the local website to start one background collection on the first visit of each server-local calendar day. Install the dependencies once with `python3 -m pip install -e '.[articles]'`. The website uses the research folder beside its market database. The paths below assume the default database.
+
+The server records the attempt in `research/articles/daily.db` before fetching anything. Other tabs, refreshes and server restarts share that record. Partial failures count for the day. See Event studies for the latest collection time and feed errors. A tab left open overnight does not start collection until you open or reload the site again. Days without a visit are skipped.
 
 - [PR Newswire financial releases](https://www.prnewswire.com/rss/) are parsed in full. The collector keeps fingerprints, timestamps and features in `data/research/articles/forward.db`. A single explicit exchange ticker is required for symbol attribution.
 - Google News RSS supplies headlines for AAPL, MSFT, NVDA, TSLA, AMZN, GOOGL, META and AMD in `data/research/text/observations.db`. Older observations retain their original features. Forum data is historical only.

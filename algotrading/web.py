@@ -87,7 +87,15 @@ class AppHandler(BaseHTTPRequestHandler):
             if not parsed.path.startswith("/api/"):
                 self._json({"error": "not found"}, HTTPStatus.NOT_FOUND)
                 return
-            self._handle_post(parsed.path, self._body())
+            body = self._body()
+            # Only the local HTTP server owns the on-open collector. Hosted requests
+            # use the shared _handle_post dispatcher directly.
+            if parsed.path == "/api/articles/open":
+                from .daily_articles import start_once
+
+                self._json({"started": start_once(self.database.path.parent / "research")})
+                return
+            self._handle_post(parsed.path, body)
         except Exception as exc:
             self._json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
 

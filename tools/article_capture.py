@@ -2,6 +2,7 @@
 
 import re
 import sqlite3
+from contextlib import closing
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from time import sleep
@@ -104,7 +105,7 @@ def main(research=None):
     cache.mkdir(parents=True, exist_ok=True)
     errors = []
     try:
-        with sqlite3.connect(cache / "forward.db") as db:
+        with closing(sqlite3.connect(cache / "forward.db")) as db, db:
             db.execute(
                 "CREATE TABLE IF NOT EXISTS polls(checked TEXT,added INTEGER, skipped INTEGER, failure TEXT)"
             )

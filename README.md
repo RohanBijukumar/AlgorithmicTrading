@@ -13,6 +13,8 @@ Compare earnings surprises and locally trained article models with price, volati
 
 [**Full articles, earnings surprises and automatic collection**](docs/articles/README.md)
 
+The first visit to the local website each day starts a background news and price collection. Install the collector dependencies with `python3 -m pip install -e '.[articles]'` from the repository root.
+
 Compare titles and full text on the same stories, inspect 420 simulated portfolios and see how the collector records when information first became available locally.
 
 [**News, commentary and forum sentiment**](docs/sentiment/README.md)
